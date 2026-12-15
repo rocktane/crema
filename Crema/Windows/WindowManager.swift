@@ -267,7 +267,9 @@ final class WindowManager {
         // zone captures is never one `invoke()` then refuses.
         let invokeZone: CGRect?
         if coordinator.canInvoke(on: panel.surface.layers), shows {
-            invokeZone = panel.surface.invokeZone(on: screen.geometry)
+            // `canInvoke` needs media playing, which is exactly when the notch
+            // draws its live activity; the zone then covers it whole.
+            invokeZone = panel.surface.invokeZone(on: screen.geometry, liveActivity: preferences.showsLiveActivity)
         } else {
             invokeZone = nil
         }

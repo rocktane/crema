@@ -1,12 +1,12 @@
 import Testing
 @testable import Crema
 
-/// What a finished hover leaves behind: the shortened tail (hoverExitRelinger)
-/// the appearance keeps until a real event replaces it. A refinement — artwork
-/// or a duration landing a beat later — restarts the tuck timer through the
-/// plain path, and restarting it from the full linger hands the graze back the
-/// whole 3 s it has just given up, so the surface outstays its own rule for as
-/// long as content keeps trickling in.
+/// What a finished hover leaves behind: the exit linger the appearance keeps
+/// until a real event replaces it. A refinement — artwork or a duration landing
+/// a beat later — restarts the tuck timer through the plain path, and restarting
+/// it from the full linger hands the graze back the whole 3 s it has just given
+/// up, so the surface outstays its own rule for as long as content keeps
+/// trickling in.
 ///
 /// Driven by the injectable clock; the test never really sleeps. The assertions
 /// read the clock's PARK RECORD rather than `delays.last`, because the hover
@@ -37,17 +37,17 @@ struct CoordinatorHoverExitTailTests {
         await appeared(h)
 
         h.coordinator.hover(true, on: .both)    // holds the appearance, cancels the linger
-        h.coordinator.hover(false, on: .both)   // the exit buys hoverExitRelinger, not a full one
-        await h.clock.waitForSleep(delay: Coordinator.hoverExitRelinger)
+        h.coordinator.hover(false, on: .both)   // the exit buys defaultHoverExitLinger, not a full one
+        await h.clock.waitForSleep(delay: Coordinator.defaultHoverExitLinger)
 
         let withArtwork = refined()
         h.nowPlayingSource.emit(withArtwork)
-        #expect(await eventually { h.coordinator.state == .nowPlaying(withArtwork, expanded: false) })
+        #expect(await eventually { h.coordinator.state == .nowPlaying(withArtwork, expanded: true) })
 
         #expect(await eventually { h.clock.delays.count == 3 })
-        #expect(h.clock.delays == [linger, Coordinator.hoverExitRelinger, Coordinator.hoverExitRelinger])
+        #expect(h.clock.delays == [linger, Coordinator.defaultHoverExitLinger, Coordinator.defaultHoverExitLinger])
 
-        h.clock.advance(delay: Coordinator.hoverExitRelinger)
+        h.clock.advance(delay: Coordinator.defaultHoverExitLinger)
         #expect(await eventually { h.coordinator.state == .hidden })
     }
 
@@ -61,24 +61,23 @@ struct CoordinatorHoverExitTailTests {
 
         h.coordinator.hover(true, on: .both)
         h.coordinator.hover(false, on: .both)
-        await h.clock.waitForSleep(delay: Coordinator.hoverExitRelinger)
+        await h.clock.waitForSleep(delay: Coordinator.defaultHoverExitLinger)
 
         let next = CoordinatorHarness.playingTrack(title: "Time")
         h.nowPlayingSource.emit(next)
         #expect(await eventually { h.coordinator.state == .nowPlaying(next, expanded: false) })
 
         #expect(await eventually { h.clock.delays.count == 3 })
-        #expect(h.clock.delays == [linger, Coordinator.hoverExitRelinger, linger])
+        #expect(h.clock.delays == [linger, Coordinator.defaultHoverExitLinger, linger])
 
         h.clock.advance(delay: linger)
         #expect(await eventually { h.coordinator.state == .hidden })
     }
 
-    @Test func anInvokedAppearanceKeepsItsLongTailThroughHoverAndRefinement() async {
-        // The second control, for the exemption the cap must not swallow: the
-        // click-invoked appearance keeps its full tail through a hover cycle
-        // (its pointer sits on the surface from the click itself), and a
-        // refinement must not shorten it either.
+    @Test func anInvokedAppearanceLeavesOnTheExitLingerThroughARefinement() async {
+        // The invoked appearance's long tail covers a pointer that never comes
+        // in; once the pointer has come and gone, the exit linger is what it
+        // owes, and a refinement must not hand the long tail back.
         let h = CoordinatorHarness()
         await appeared(h)
         h.clock.advance(delay: linger)
@@ -90,15 +89,15 @@ struct CoordinatorHoverExitTailTests {
 
         h.coordinator.hover(true, on: .both)
         h.coordinator.hover(false, on: .both)
-        await h.clock.waitForSleep(delay: Coordinator.defaultInvokedLinger)
+        await h.clock.waitForSleep(delay: Coordinator.defaultHoverExitLinger)
 
         let withArtwork = refined()
         h.nowPlayingSource.emit(withArtwork)
         #expect(await eventually { h.coordinator.nowPlaying == withArtwork })
 
         #expect(await eventually { h.clock.delays.count == 4 })
-        #expect(!h.clock.delays.contains(Coordinator.hoverExitRelinger))
-        h.clock.advance(delay: Coordinator.defaultInvokedLinger)
+        #expect(h.clock.delays.last == Coordinator.defaultHoverExitLinger)
+        h.clock.advance(delay: Coordinator.defaultHoverExitLinger)
         #expect(await eventually { h.coordinator.state == .hidden })
     }
 }

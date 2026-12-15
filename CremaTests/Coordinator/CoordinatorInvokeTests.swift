@@ -80,25 +80,61 @@ struct CoordinatorInvokeTests {
         #expect(!h.clock.delays.contains(Coordinator.defaultInvokedLinger))
     }
 
-    @Test func pointerExitCollapsesTheInvokedPlayerAndTheInvokedTuckEndsIt() async {
+    @Test func pointerExitKeepsTheInvokedPlayerForTheExitLingerThenTucksIt() async {
         let h = CoordinatorHarness()
         await tucked(h)
         h.coordinator.invoke()
         await h.clock.waitForSleep(delay: Coordinator.defaultInvokedLinger)
 
-        // The full chain: click → expanded → pointer holds → exit → compact →
-        // tuck. The linger is a property of the appearance: an invoked one
-        // keeps its longer duration through hover cycles — in production the
-        // click lands with the pointer already on the fresh surface, so the
-        // initial timer is always replaced by a hover cycle.
+        // The full chain: click → expanded → pointer holds → exit → the exit
+        // linger → tuck, the player staying as it is until then.
         h.coordinator.hover(true, on: .both)
         #expect(h.coordinator.state == .nowPlaying(track, expanded: true))
         #expect(await eventually { h.clock.pendingSleeps == 0 })   // pointer holds the tuck
 
         h.coordinator.hover(false, on: .both)
-        #expect(h.coordinator.state == .nowPlaying(track, expanded: false))
-        await h.clock.waitForSleep(delay: Coordinator.defaultInvokedLinger)
-        h.clock.advance(delay: Coordinator.defaultInvokedLinger)
+        #expect(h.coordinator.state == .nowPlaying(track, expanded: true))
+        await h.clock.waitForSleep(delay: Coordinator.defaultHoverExitLinger)
+        h.clock.advance(delay: Coordinator.defaultHoverExitLinger)
+        #expect(await eventually { h.coordinator.state == .hidden })
+    }
+
+    @Test func thePointerRestingOnTheZoneOpensThePlayerAfterTheIntentDelay() async {
+        let h = CoordinatorHarness()
+        await tucked(h)
+
+        h.coordinator.hoverInvoke(true)
+        await h.clock.waitForSleep(delay: Coordinator.defaultHoverIntentDelay)
+        #expect(h.coordinator.state == .hidden)
+        h.clock.advance(delay: Coordinator.defaultHoverIntentDelay)
+        #expect(await eventually { h.coordinator.state == .nowPlaying(track, expanded: true) })
+        #expect(h.coordinator.layers.nowPlaying?.invoked == true)
+    }
+
+    @Test func thePointerLeavingTheZoneBeforeTheDelayOpensNothing() async {
+        let h = CoordinatorHarness()
+        await tucked(h)
+
+        h.coordinator.hoverInvoke(true)
+        await h.clock.waitForSleep(delay: Coordinator.defaultHoverIntentDelay)
+        h.coordinator.hoverInvoke(false)
+        #expect(!h.clock.isParked(delay: Coordinator.defaultHoverIntentDelay))
+        await settle()
+        #expect(h.coordinator.state == .hidden)
+    }
+
+    @Test func theExitLingerAndTheNotificationDurationFollowSettings() async {
+        let h = CoordinatorHarness()
+        h.coordinator.setNotificationDuration(8)
+        h.coordinator.setHoverExitLinger(0.5)
+        h.nowPlayingSource.emit(track)
+        #expect(await eventually { h.coordinator.state == .nowPlaying(track, expanded: false) })
+        await h.clock.waitForSleep(delay: 8)
+
+        h.coordinator.hover(true, on: .both)
+        h.coordinator.hover(false, on: .both)
+        await h.clock.waitForSleep(delay: 0.5)
+        h.clock.advance(delay: 0.5)
         #expect(await eventually { h.coordinator.state == .hidden })
     }
 
@@ -125,13 +161,14 @@ struct CoordinatorInvokeTests {
         // commits the hold.
         #expect(h.coordinator.state == .nowPlaying(track, expanded: true))
 
-        // Pointer leaves: the tuck must run on the invoked linger — a
-        // hardcoded-reactive restart is exactly the bug that makes the 5 s
-        // unreachable in production.
+        // The re-entrant hover holds the player: nothing is left to tuck it.
+        #expect(await eventually { h.clock.pendingSleeps == 0 })
+
+        // Pointer leaves: the exit linger tucks it.
         h.coordinator.hover(false, on: .both)
-        #expect(h.coordinator.state == .nowPlaying(track, expanded: false))
-        await h.clock.waitForSleep(delay: Coordinator.defaultInvokedLinger)
-        h.clock.advance(delay: Coordinator.defaultInvokedLinger)
+        #expect(h.coordinator.state == .nowPlaying(track, expanded: true))
+        await h.clock.waitForSleep(delay: Coordinator.defaultHoverExitLinger)
+        h.clock.advance(delay: Coordinator.defaultHoverExitLinger)
         #expect(await eventually { h.coordinator.state == .hidden })
     }
 

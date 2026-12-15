@@ -44,4 +44,7 @@ protocol NativeOSDSuppressor: AnyObject {
     /// menu's "Try Again" action for an active user who fixed the
     /// cause and does not want to wait out the backoff.
     func retrySuspendedNow()
+    /// How many steps a screen-brightness key takes across the whole range
+    /// (`MediaKeyStepper.nativeSteps` is the system's own count).
+    var screenBrightnessSteps: Int { get set }
 }

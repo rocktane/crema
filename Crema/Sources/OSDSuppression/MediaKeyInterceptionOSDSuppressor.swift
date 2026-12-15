@@ -153,6 +153,7 @@ final class MediaKeyInterceptionOSDSuppressor: NativeOSDSuppressor {
     /// The consumer's synchronous, thread-safe view of suspension. Read off the
     /// MainActor in the tap callback; mutated on the MainActor here.
     private let decider = SuppressionDecider()
+    var screenBrightnessSteps = MediaKeyStepper.nativeSteps
     /// Per-domain recovery-probe state; a domain has an entry iff it is
     /// suspended.
     private var probes: [OSDSuppressionDomain: DomainProbe] = [:]
@@ -507,7 +508,7 @@ final class MediaKeyInterceptionOSDSuppressor: NativeOSDSuppressor {
             // Its keyboard sibling below is a different animal and gets different
             // treatment; that divergence is the reason both are commented.
             guard screen.isAvailable() else { noteAbsent(.screenBrightness, generation: generation); return .noOp }
-            try await step(screen, key: key, fine: fine)
+            try await step(screen, key: key, fine: fine, steps: screenBrightnessSteps)
             return .verified
         case .keyboardBrightnessUp, .keyboardBrightnessDown:
             // Raced like the volume guards: CoreBrightness answers this by
@@ -589,11 +590,16 @@ final class MediaKeyInterceptionOSDSuppressor: NativeOSDSuppressor {
         return .verified
     }
 
-    private func step(_ channel: any OSDChannel, key: MediaKey, fine: Bool) async throws {
+    private func step(
+        _ channel: any OSDChannel,
+        key: MediaKey,
+        fine: Bool,
+        steps: Int = MediaKeyStepper.nativeSteps
+    ) async throws {
         // Pre-read and read-back are deadline-raced: a blocked C read on the
         // MainActor would freeze the app and wedge the queue.
         guard let before = try await readWithDeadline({ [channel] in channel.read() }),
-              let target = MediaKeyStepper.next(from: before, key: key, fine: fine) else {
+              let target = MediaKeyStepper.next(from: before, key: key, fine: fine, steps: steps) else {
             throw ApplyFailure.currentValueUnreadable
         }
         try await withDeadline { [channel] in try await channel.apply(target) }

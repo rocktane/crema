@@ -76,20 +76,34 @@ struct NowPlayingMenuSection: View {
         case .nothing:
             nil
         case .title(let title):
-            Self.fitted(title)
+            Self.fitted(title, to: Self.trackLineCeiling)
         case let .titleAndArtist(title, artist):
-            Self.fitted(String(localized: "menu.nowPlaying.titleAndArtist", defaultValue: "\(title) — \(artist)"))
+            Self.row(title: title, artist: artist)
         }
     }
 
-    /// The menu's line ceiling. An NSMenu is as wide as its widest item, and a
-    /// title is whatever the player published, so a row past this would open the
-    /// whole menu across the screen (docs/DECISIONS.md: menu-status-before-warnings).
-    nonisolated static let lineCeiling = 72
+    /// How wide the track line may run, in characters. An NSMenu is as wide as
+    /// its widest item and a title is whatever the player published, so the
+    /// track line is held well under the menu's other lines: one long title
+    /// must not widen the whole menu.
+    nonisolated static let trackLineCeiling = 40
+    /// The artist's share of the line: the title, the part that tells tracks
+    /// apart, takes whatever it leaves.
+    nonisolated static let artistCeiling = 16
 
-    /// The row as it fits: cut at the ceiling, with an ellipsis standing for the rest.
-    nonisolated static func fitted(_ row: String) -> String {
-        row.count <= lineCeiling ? row : String(row.prefix(lineCeiling - 1)) + "…"
+    /// Title and artist on one line under `trackLineCeiling`, each cut with an
+    /// ellipsis where it runs over its share.
+    nonisolated static func row(title: String, artist: String) -> String {
+        let artist = fitted(artist, to: artistCeiling)
+        let separator = 3 // " — "
+        let titleShare = max(trackLineCeiling - artist.count - separator, artistCeiling)
+        let title = fitted(title, to: titleShare)
+        return String(localized: "menu.nowPlaying.titleAndArtist", defaultValue: "\(title) — \(artist)")
+    }
+
+    /// `text` as it fits in `ceiling` characters, an ellipsis standing for the rest.
+    nonisolated static func fitted(_ text: String, to ceiling: Int) -> String {
+        text.count <= ceiling ? text : String(text.prefix(ceiling - 1)) + "…"
     }
 
     /// Play vs Pause off `mediaActive`, which flips only on a real play/pause edge —

@@ -28,6 +28,10 @@ protocol PresentationStyle {
     /// `windowFrame`: the notch's directional override must dispatch
     /// dynamically when the extension's own `hoverRegions` reads it.
     var hoverExitMargins: SurfaceHoverRegions.Margins { get }
+
+    /// Surface size per state. A requirement for the same reason: the notch adds
+    /// the sizes it draws while closed, and an existential caller must see them.
+    func stateSizes(on geometry: ScreenGeometry) -> SurfaceStateSizes
 }
 
 /// Throwaway payloads for probing the frame rule: every rule sizes purely from

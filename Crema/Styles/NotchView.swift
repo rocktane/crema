@@ -8,13 +8,14 @@ import SwiftUI
 /// is not here: the panel's SurfaceHoverMonitor drives it against stable
 /// regions, so the view never reacts to the animating frame.
 ///
-/// The surface anchors at the slit but its content lives in the band below the
-/// physical cutout (`notchSlitInset` reserves the dead-zone neck) — that's where
-/// pixels are visible. The surface is sized per state (`surfaceStateSizes`) and
-/// top-anchored inside the fixed window (sized to the largest state plus
-/// overshoot headroom): all visible motion is SwiftUI's, under one morphing
-/// outline, so no frame can ever show the material as a raw rectangle. Only the
-/// inner content crossfades.
+/// Unlike the floating skins, the notch never fades: closed, it stays on screen
+/// at the slit's own size — black on the black cutout, invisible — so every
+/// appearance grows OUT of the hardware and every disappearance shrinks back
+/// INTO it, under one spring (`motion`). The content is laid out at the size of
+/// the layout it belongs to and the morphing outline reveals or hides it, so
+/// nothing reflows while the surface travels; it only crossfades. Closed, the
+/// surface may show the live activity beside the slit, and it leans toward a
+/// pointer resting on it (`displayPolicy.peeking`) before that pointer opens it.
 @MainActor
 struct NotchView: View, SurfaceStyleBody {
     /// The shared surface vocabulary (SurfaceStyleCore); aliased so call sites
@@ -29,6 +30,7 @@ struct NotchView: View, SurfaceStyleBody {
     @Environment(\.notchSlitInset) private var slitInset
     @Environment(\.surfaceStateSizes) private var stateSizes
     @Environment(\.surfaceSizeReporter) private var reportSurfaceSize
+    @AppStorage(Preferences.showsLiveActivityKey) private var liveActivityEnabled = Preferences.defaultShowsLiveActivity
 
     /// Not private: SurfaceStyleBody's motion gates read it.
     @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -37,117 +39,129 @@ struct NotchView: View, SurfaceStyleBody {
     @State var provenance = SurfaceProvenance()
 
     var body: some View {
-        Group {
-            if let size = surfaceSize {
-                surface.frame(width: size.width, height: size.height)
-            } else {
-                surface
+        surface
+            // The rendered size is the click-interactive truth: view-only shortens
+            // the surface, so the panel must follow what is actually drawn.
+            .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { size in
+                reportSurfaceSize?(size)
+            })
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .onChange(of: contentKind) { _, newValue in
+                provenance.advance(to: newValue)
             }
-        }
-        // The rendered size is the click-interactive truth: view-only shortens
-        // the surface, so the panel must follow what is actually drawn.
-        .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { size in
-            reportSurfaceSize?(size)
-        })
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // Geometry: the frame morphs only between visible layouts; an appearance
-        // from or disappearance to `.empty` snaps it (geometryAnimation → nil), so
-        // the black surface lands at its final drop instead of telescoping the
-        // expanded↔compact height across the fade (the fade lives on the opacity,
-        // the flare on its own snap — both in `surface`). The onChange advances
-        // the provenance the gate reads, afterward, so this pass gets the true
-        // FROM. Keyed on layoutKind, not the whole state, so HUD/scrubber value
-        // ticks aren't animated.
-        .animation(geometryAnimation, value: layoutKind)
-        // Toggling view-only resizes the band while it is open — a visible morph,
-        // so it honors Reduce Motion (nil) like the geometry spring.
-        .animation(SurfaceAnimation.morph(reduceMotion: reduceMotion), value: showsControls)
-        .onChange(of: contentKind) { _, newValue in
-            provenance.advance(to: newValue)
-        }
     }
 
-    private var surface: some View {
-        VStack(spacing: 0) {
-            Color.clear.frame(height: slitInset)
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+    /// What the outline is doing, as one value: the motion spring keys on it, so
+    /// the HUD's level and the scrubber's ticks never animate the surface.
+    private struct MotionKey: Equatable {
+        var layout: LayoutKind
+        var liveActivity: Bool
+        var peeking: Bool
+        var showsControls: Bool
+    }
+
+    private var motionKey: MotionKey {
+        MotionKey(layout: layoutKind, liveActivity: showsLiveActivity, peeking: peeking, showsControls: showsControls)
+    }
+
+    /// One spring for the whole outline, chosen by where it is going: the lively
+    /// open out of the slit, the critically damped close back into it, the short
+    /// lean toward a resting pointer. Dry under Reduce Motion, where only the
+    /// content's fade survives.
+    private var motion: Animation? {
+        guard !reduceMotion else { return nil }
+        if layoutKind == .empty {
+            return peeking ? SurfaceAnimation.notchPeek : SurfaceAnimation.close
         }
-        // The content crossfade (`contentAnimation`), the scope Card and Classic
-        // carry too, closest to the branches so the black and the clip below size
-        // off it: an appearance moves nothing and leaves the fade below to carry
-        // it, and under Reduce Motion the layouts land dry.
-        .animation(contentAnimation, value: layoutKind)
+        return isExpanded || provenance.previous == .empty ? SurfaceAnimation.notchOpen : SurfaceAnimation.close
+    }
+
+    @ViewBuilder private var surface: some View {
+        let outline = Self.shape(for: layoutKind)
+        Group {
+            if let size = surfaceSize {
+                content.frame(width: size.width, height: size.height, alignment: .top)
+            } else {
+                content
+            }
+        }
         // Uniform opaque black, no material and no stroke: the notch style
         // camouflages with the physical cutout (Dynamic Island), so any gray or
-        // highlight would read as a seam against the hardware. The vibrancy
-        // material is the floating skins' look — they float free and need no
-        // camouflage.
-        // The clip also bounds mid-morph content, which the fixed window
-        // (larger than every state) never crops.
+        // highlight would read as a seam against the hardware. The clip bounds
+        // the content, laid out at its own layout's size, to the outline as it
+        // travels.
         .background(Color.black)
-        .clipShape(shape)
-        // The flare is geometry too: the expanded outline opens into wider radii,
-        // so it morphs compact/HUD↔expanded but SNAPS across the empty boundary and
-        // holds the last-visible flare while hidden — same provenance gate as the
-        // frame. Keyed on the expanded-ness so it fires only when the flare
-        // actually changes (never on the compact↔HUD same-shape transition).
-        .animation(geometryAnimation, value: shapeIsExpanded)
+        .clipShape(outline)
+        .animation(motion, value: motionKey)
         // Fixed black background ⇒ fixed dark palette, regardless of the
         // system appearance.
         .environment(\.colorScheme, .dark)
         .background(alignment: .top) {
-            // Static full-slit underlay: the animated surface's rounded
-            // outline (plus any nonzero NotchMetrics.lateralInset) doesn't
-            // reach the cutout's rounded-corner live pixels, which would sit
-            // bare. This rect covers them at the full slit width; its
-            // geometry never changes during the morph, so its own edges never
+            // Static full-slit underlay: the outline's flared top corners
+            // (plus any nonzero NotchMetrics.lateralInset) leave the cutout's
+            // rounded-corner live pixels bare. This rect covers them at the full
+            // slit width; its geometry never changes, so its own edges never
             // re-rasterize — exactly the at-rest configuration that is clean.
             if let width = slitUnderlayWidth {
                 Color.black.frame(width: width, height: slitInset)
             }
         }
-        .opacity(layoutKind == .empty ? 0 : 1)
-        // Hidden, the surface still draws what it faded out with (`drawnContent`):
-        // out of reach of VoiceOver, and its loops stopped.
-        .accessibilityHidden(layoutKind == .empty)
-        .environment(\.surfaceIsShown, layoutKind != .empty)
-        // The appearance/disappearance fade (`fadeAnimation`, where its reach is
-        // stated): opacity keeps its spring while the geometry and flare snap, so
-        // a surface born from hidden fades in at its final drop.
-        .animation(fadeAnimation, value: layoutKind)
+        // Closed, the surface still draws what it showed last, faded out: out
+        // of reach of VoiceOver, and its loops stopped.
+        .accessibilityHidden(layoutKind == .empty && !showsLiveActivity)
     }
 
-    /// The inner content, crossfading between layouts (text/controls fade rather
-    /// than jumping) while the surface outline morphs around it. The decoded
-    /// cover and the accent ride above the branches so their state survives
-    /// every branch swap.
+    /// The inner content at its own layout's size, crossfading between layouts
+    /// while the outline morphs around it, with the live activity over it while
+    /// the notch is closed. The decoded cover and the accent ride above the
+    /// branches so their state survives every branch swap.
     @ViewBuilder private var content: some View {
-        ZStack {
-            switch drawnContent {
-            case .empty:
-                Color.clear
-            case .nowPlayingCompact(let track):
-                compactContent(track).transition(.opacity)
-            case .nowPlayingExpanded(let track):
-                expandedContent(track).transition(.opacity)
-            case .hud(let hud):
-                hudContent(hud).transition(.opacity)
+        ZStack(alignment: .top) {
+            stateContent
+                .frame(width: contentSize?.width, height: contentSize?.height, alignment: .top)
+                .opacity(layoutKind == .empty ? 0 : 1)
+                .animation(.easeOut(duration: layoutKind == .empty ? 0.16 : 0.28), value: layoutKind == .empty)
+                .environment(\.surfaceIsShown, layoutKind != .empty)
+            if showsLiveActivity, let live = stateSizes?.liveActivity {
+                NotchLiveActivity(coordinator: coordinator, size: live, slitWidth: slitUnderlayWidth ?? 0)
+                    .transition(.opacity)
             }
+        }
+    }
+
+    @ViewBuilder private var stateContent: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: slitInset)
+            ZStack {
+                switch drawnContent {
+                case .empty:
+                    Color.clear
+                case .nowPlayingCompact(let track):
+                    compactContent(track).transition(Self.contentTransition)
+                case .nowPlayingExpanded(let track):
+                    expandedContent(track).transition(Self.contentTransition)
+                case .hud(let hud):
+                    hudContent(hud).transition(Self.contentTransition)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Clear of the outline's flared top corners, which pull the body in
+            // by their radius on each side.
+            .padding(.horizontal, Self.shape(for: effectiveLayoutKind).topRadius)
         }
         .artworkImage(from: coverArtwork)
         .artworkAccent(from: coverArtwork)
     }
 
-    /// The morphing outline: bottom corners flare more than the top, and the
-    /// radii open up when expanded. Keyed on the EFFECTIVE
-    /// layout so a hidden surface keeps the flare it faded out with.
-    private var shape: NotchShape { Self.shape(for: effectiveLayoutKind) }
+    /// Content arriving or leaving drifts from the top, where the surface grows
+    /// from, and comes into focus as it settles.
+    private static let contentTransition = AnyTransition.modifier(
+        active: NotchContentArrival(progress: 0),
+        identity: NotchContentArrival(progress: 1)
+    )
 
-    /// Whether the current flare is the expanded one — the animation key, so the
-    /// shape spring fires only when the outline actually changes.
-    private var shapeIsExpanded: Bool { effectiveLayoutKind == .expanded }
-
+    /// The outline: bottom corners flare more than the top, and the radii open
+    /// up when expanded. Closed, it takes the compact radii at the slit's size.
     nonisolated static func shape(for kind: LayoutKind) -> NotchShape {
         switch kind {
         case .expanded:
@@ -157,12 +171,58 @@ struct NotchView: View, SurfaceStyleBody {
         }
     }
 
-    /// Rule-derived size for the EFFECTIVE layout; a hidden surface freezes the
-    /// last-visible rect (`effectiveLayoutKind`) so appearing/disappearing is a
-    /// fade in place, never a telescope across the expanded↔compact drop.
+    /// Whether the closed notch shows the live activity right now: the setting,
+    /// music actually playing, and this panel showing now playing at all.
+    private var showsLiveActivity: Bool {
+        liveActivityEnabled
+            && layoutKind == .empty
+            && coordinator.mediaActive
+            && displayPolicy.showsNowPlaying
+            && displayPolicy.surface.drawsNowPlaying
+            && stateSizes?.liveActivity != nil
+    }
+
+    private var peeking: Bool {
+        layoutKind == .empty && displayPolicy.peeking
+    }
+
+    /// The outline's size: the layout's own while open, the slit (or the live
+    /// activity) while closed, a little more under a resting pointer.
     private var surfaceSize: CGSize? {
         guard let stateSizes else { return nil }
+        return Self.outlineSize(
+            for: layoutKind,
+            in: stateSizes,
+            showsControls: showsControls,
+            liveActivity: showsLiveActivity,
+            peeking: peeking
+        )
+    }
+
+    /// The size the content is laid out at: the layout it shows, or while closed
+    /// the one it showed last (`effectiveLayoutKind`), so the clip shrinking over
+    /// it never squeezes it.
+    private var contentSize: CGSize? {
+        guard let stateSizes else { return nil }
         return Self.surfaceSize(for: effectiveLayoutKind, in: stateSizes, showsControls: showsControls)
+    }
+
+    nonisolated static func outlineSize(
+        for kind: LayoutKind,
+        in stateSizes: SurfaceStateSizes,
+        showsControls: Bool,
+        liveActivity: Bool,
+        peeking: Bool
+    ) -> CGSize {
+        guard kind == .empty, let rest = stateSizes.rest else {
+            return surfaceSize(for: kind, in: stateSizes, showsControls: showsControls)
+        }
+        var size = liveActivity ? (stateSizes.liveActivity ?? rest) : rest
+        if peeking {
+            size.width += 2 * NotchMetrics.peekGrowth
+            size.height += NotchMetrics.peekDrop
+        }
+        return size
     }
 
     // One-line delegates into SurfaceLayout (the shared implementation): the
@@ -179,10 +239,9 @@ struct NotchView: View, SurfaceStyleBody {
         )
     }
 
-    /// The underlay undoes the animated surface's lateral inset: rule width
-    /// plus the inset back on each side = the slit's full bounding width.
+    /// The slit's full bounding width, which the underlay covers.
     private var slitUnderlayWidth: CGFloat? {
-        stateSizes.map { $0.compact.width + 2 * NotchMetrics.lateralInset }
+        stateSizes.map { ($0.rest?.width ?? $0.compact.width) + 2 * NotchMetrics.lateralInset }
     }
 
     nonisolated static func effectiveLayoutKind(layout: LayoutKind, lastVisible: LayoutKind) -> LayoutKind {
@@ -190,8 +249,8 @@ struct NotchView: View, SurfaceStyleBody {
     }
 
     /// Binds the shared freeze rule to this view's provenance @State — here it
-    /// freezes the drop AND the shape flare (see SurfaceLayout.effectiveLayoutKind
-    /// for the contract).
+    /// freezes the content's layout while the outline closes over it (see
+    /// SurfaceLayout.effectiveLayoutKind for the contract).
     private var effectiveLayoutKind: LayoutKind {
         Self.effectiveLayoutKind(layout: layoutKind, lastVisible: provenance.lastVisible)
     }
@@ -287,5 +346,48 @@ struct NotchView: View, SurfaceStyleBody {
                            isHovered: displayPolicy.pointerInside)
         }
         .padding(.horizontal, NotchMetrics.contentPaddingHorizontal)
+    }
+}
+
+/// The live activity: the cover on the slit's left, the waveform on its right,
+/// the slit itself left black between them. Its own view because it reads the
+/// live snapshot — the cover follows the track while the notch stays closed — and
+/// that snapshot ticks once a second: read in the notch's body, the tick would
+/// rebuild the whole surface.
+@MainActor
+private struct NotchLiveActivity: View {
+    let coordinator: Coordinator
+    let size: CGSize
+    let slitWidth: CGFloat
+
+    var body: some View {
+        let track = coordinator.nowPlaying
+        let wing = max(0, (size.width - slitWidth) / 2)
+        let side = max(0, min(size.height - 2 * NotchMetrics.liveActivityArtworkInset, wing - 8))
+        HStack(spacing: 0) {
+            ArtworkView(side: side, cornerRadius: NotchMetrics.liveActivityArtworkRadius)
+                .frame(width: wing)
+            Color.clear.frame(width: slitWidth)
+            WaveformGlyph(animating: track?.isPlaying ?? false)
+                .frame(width: wing)
+        }
+        .frame(width: size.width, height: size.height)
+        .artworkImage(from: track?.artworkData)
+        .artworkAccent(from: track?.artworkData)
+        .environment(\.surfaceIsShown, true)
+    }
+}
+
+/// The content transition's two ends: drifted up toward the slit, slightly
+/// smaller and blurred, and transparent; then in place and sharp.
+private struct NotchContentArrival: ViewModifier {
+    let progress: Double
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(0.92 + 0.08 * progress, anchor: .top)
+            .offset(y: -6 * (1 - progress))
+            .blur(radius: 6 * (1 - progress))
+            .opacity(progress)
     }
 }

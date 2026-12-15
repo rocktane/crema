@@ -56,6 +56,10 @@ struct SettingsView: View {
                 selectedTab = requested
                 core.settingsNavigation.consume()
             }
+            SettingsWindowAccess.didAppear()
+        }
+        .onDisappear {
+            SettingsWindowAccess.didDisappear()
         }
     }
 }
@@ -319,7 +323,7 @@ private struct GeneralSettingsView: View {
             } footer: {
                 Text(String(
                     localized: "settings.general.menuBarIcon.footer",
-                    defaultValue: "When hidden, open Crema again from the Applications folder or Spotlight to bring the icon back."
+                    defaultValue: "When hidden, open Crema again from the Applications folder or Spotlight to come back to Settings."
                 ))
                 .settingsFootnote()
             }
@@ -371,6 +375,9 @@ private struct NowPlayingSettingsView: View {
     @AppStorage(Preferences.showsPlaybackControlsKey) private var showsControls = Preferences.defaultShowsPlaybackControls
     @AppStorage(Preferences.includesBrowserMediaKey) private var includesBrowsers = Preferences.defaultIncludesBrowserMedia
     @AppStorage(Preferences.showsWaveformKey) private var showsWaveform = Preferences.defaultShowsWaveform
+    @AppStorage(Preferences.showsLiveActivityKey) private var showsLiveActivity = Preferences.defaultShowsLiveActivity
+    @AppStorage(Preferences.notificationDurationKey) private var notificationDuration = Preferences.defaultNotificationDuration
+    @AppStorage(Preferences.hoverExitLingerKey) private var hoverExitLinger = Preferences.defaultHoverExitLinger
 
     var body: some View {
         Form {
@@ -415,6 +422,47 @@ private struct NowPlayingSettingsView: View {
             }
 
             Section {
+                Picker(selection: $notificationDuration) {
+                    ForEach(Preferences.notificationDurationChoices, id: \.self) { seconds in
+                        Text(Self.secondsLabel(seconds)).tag(seconds)
+                    }
+                } label: {
+                    Text(String(localized: "settings.nowPlaying.notificationDuration", defaultValue: "Notification duration"))
+                }
+                .disabled(!reactive)
+                .onChange(of: notificationDuration) { _, new in core.setNotificationDuration(new) }
+                Picker(selection: $hoverExitLinger) {
+                    ForEach(Preferences.hoverExitLingerChoices, id: \.self) { seconds in
+                        Text(Self.secondsLabel(seconds)).tag(seconds)
+                    }
+                } label: {
+                    Text(String(localized: "settings.nowPlaying.hoverExitLinger", defaultValue: "Stays open after the pointer leaves"))
+                }
+                .onChange(of: hoverExitLinger) { _, new in core.setHoverExitLinger(new) }
+            } footer: {
+                Text(String(
+                    localized: "settings.nowPlaying.timing.footer",
+                    // swiftlint:disable:next line_length - one line, so check-catalog.py reads the defaultValue
+                    defaultValue: "How long the player shows when a track changes, and how long it stays once the pointer has left it. Pointing at the notch opens the player."
+                ))
+                .settingsFootnote()
+            }
+
+            Section {
+                Toggle(isOn: $showsLiveActivity) {
+                    Text(String(localized: "settings.nowPlaying.liveActivity", defaultValue: "Show the cover and waveform around the notch"))
+                }
+                .onChange(of: showsLiveActivity) { _, new in core.setShowsLiveActivity(new) }
+            } footer: {
+                Text(String(
+                    localized: "settings.nowPlaying.liveActivity.footer",
+                    // swiftlint:disable:next line_length - one line, so check-catalog.py reads the defaultValue
+                    defaultValue: "While music plays, the closed notch widens to show the cover on its left and the waveform on its right."
+                ))
+                .settingsFootnote()
+            }
+
+            Section {
                 Toggle(isOn: $showsControls) {
                     Text(String(localized: "settings.nowPlaying.controls", defaultValue: "Show playback controls"))
                 }
@@ -448,6 +496,15 @@ private struct NowPlayingSettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// A duration as the pickers show it: "Immediately" for none, seconds otherwise.
+    private static func secondsLabel(_ seconds: Double) -> String {
+        guard seconds > 0 else {
+            return String(localized: "settings.nowPlaying.seconds.none", defaultValue: "Immediately")
+        }
+        let value = seconds.formatted(.number.precision(.fractionLength(0...1)))
+        return String(localized: "settings.nowPlaying.seconds", defaultValue: "\(value) s")
     }
 }
 

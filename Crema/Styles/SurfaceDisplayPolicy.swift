@@ -43,4 +43,7 @@ final class SurfaceDisplayPolicy {
     /// reveals the knob only there. The Coordinator keeps its own global record
     /// of the pointer, the one the timers key on.
     var pointerInside = false
+    /// The pointer resting on this panel's invoke zone, the closed notch leaning
+    /// toward it until it opens. Set by the panel's own mouse routing.
+    var peeking = false
 }

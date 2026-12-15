@@ -118,9 +118,13 @@ enum PanelSurface: Hashable, Sendable {
     }
 
     /// Nil on the HUD's own panel: a click there has no appearance to invoke.
-    func invokeZone(on geometry: ScreenGeometry) -> CGRect? {
+    /// `liveActivity` widens the notch's zone to the live activity it draws.
+    func invokeZone(on geometry: ScreenGeometry, liveActivity: Bool = false) -> CGRect? {
         switch self {
-        case .skin, .cardNowPlaying, .invoked, .reactive, .cardReactiveNowPlaying: style.invokeZone(on: geometry)
+        case .skin, .cardNowPlaying, .invoked, .reactive, .cardReactiveNowPlaying:
+            style == .notch
+                ? NotchStyle().invokeZone(on: geometry, liveActivity: liveActivity)
+                : style.invokeZone(on: geometry)
         case .cardHUD: nil
         }
     }

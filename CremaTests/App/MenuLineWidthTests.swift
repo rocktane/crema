@@ -83,12 +83,22 @@ struct MenuLineWidthTests {
         }
     }
 
-    @Test func aPublishedTitleIsCutAtTheCeiling() {
-        #expect(NowPlayingMenuSection.lineCeiling == ceiling)
+    @Test func aPublishedTitleIsCutAtTheTrackLineCeiling() {
+        let lineCeiling = NowPlayingMenuSection.trackLineCeiling
+        #expect(lineCeiling < ceiling)
         let long = String(repeating: "x", count: 500)
-        let fitted = NowPlayingMenuSection.fitted(long)
-        #expect(fitted.count == ceiling)
+        let fitted = NowPlayingMenuSection.fitted(long, to: lineCeiling)
+        #expect(fitted.count == lineCeiling)
         #expect(fitted.hasSuffix("…"))
-        #expect(NowPlayingMenuSection.fitted("Breathe") == "Breathe")
+        #expect(NowPlayingMenuSection.fitted("Breathe", to: lineCeiling) == "Breathe")
+    }
+
+    @Test func aLongTitleLeavesTheArtistOnTheLine() {
+        let long = String(repeating: "x", count: 500)
+        let row = NowPlayingMenuSection.row(title: long, artist: "Pink Floyd")
+        #expect(row.count <= NowPlayingMenuSection.trackLineCeiling)
+        #expect(row.hasSuffix("Pink Floyd"))
+        let both = NowPlayingMenuSection.row(title: long, artist: long)
+        #expect(both.count <= NowPlayingMenuSection.trackLineCeiling)
     }
 }

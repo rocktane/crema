@@ -72,29 +72,13 @@ enum ScreenTranslation {
         activeDisplayIDs().first { CGDisplayIsBuiltin($0) != 0 }
     }
 
-    /// What the menu's brightness row is decided from: whether a built-in panel is
-    /// among the ACTIVE displays, and how many displays there are at all.
-    ///
-    /// Deliberately the same list `builtInDisplayID()` resolves the brightness write
-    /// target from, and deliberately NOT the panel roster, which disagrees: the
-    /// roster drops any display with no NSScreenNumber or no resolvable UUID, and
-    /// AppKit collapses a mirror set to a single NSScreen. Sharing the list is what
-    /// keeps the menu from contradicting the hardware — wherever this reports no
-    /// built-in entry, the write returns false for the same reason, so the sentence
-    /// and the behavior fail together instead of disagreeing.
-    nonisolated static func activeDisplayCensus() -> (hasBuiltIn: Bool, count: Int) {
-        let ids = activeDisplayIDs()
-        return (ids.contains { CGDisplayIsBuiltin($0) != 0 }, ids.count)
-    }
-
     /// The displays a brightness key can aim at, in CoreGraphics' global display
     /// space — the space `CGEvent.location` reports the pointer in, so the rule
     /// that pairs the two never converts between spaces.
     ///
-    /// The SAME active list `builtInDisplayID()` writes through and
-    /// `activeDisplayCensus()` is read from, for the reason spelled out above: a
-    /// key aiming by one list while the menu speaks from another is how a true
-    /// sentence ends up over the opposite behavior. Nonisolated because the
+    /// The SAME active list `builtInDisplayID()` writes through: a key aiming by
+    /// one list while the write resolves its target from another is how the bar
+    /// ends up over a display the write never reaches. Nonisolated because the
     /// swallow decision is made on the event tap's thread, which cannot ask
     /// NSScreen.
     nonisolated static func brightnessKeyDisplays() -> [BrightnessKeyDisplay] {

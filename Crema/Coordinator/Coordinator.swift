@@ -30,7 +30,7 @@ final class Coordinator {
     /// holds it (cancels the timer); hover-out restarts it. Quiet mode
     /// (reactiveNowPlaying == false) suppresses that self-surfacing while still
     /// tracking nowPlaying/mediaActive, so click-invoke and hover still work.
-    static let defaultNowPlayingLinger: Double = 3.0
+    nonisolated static let defaultNowPlayingLinger: Double = 3.0
 
     /// Linger for a click-invoked appearance — longer than the reactive one:
     /// the user asked for it, so it earns more time to be read (and hovered
@@ -46,12 +46,11 @@ final class Coordinator {
     /// live with the style (`SurfaceAnimation`).
     static let defaultHoverIntentDelay: Double = 0.3
     static let defaultHoverOutDebounce: Double = 0.1
-    /// What any finished hover on the REACTIVE appearance buys before the
-    /// tuck, in place of a fresh full linger — a graze must not re-arm the
-    /// whole 3 s (the invoked appearance keeps its full tail; see
-    /// commitHover). Calibration-in-test: if it reads short on hardware, drop
-    /// the cap `commitHover` applies to `currentLinger`.
-    static let hoverExitRelinger: Double = 1.5
+    /// How long the player stays as it is once the pointer has left it, before
+    /// it tucks away whole — whatever raised it, a media event, a click or the
+    /// pointer itself. Chosen in Settings (`Preferences.hoverExitLinger`); this
+    /// is the shipped default.
+    nonisolated static let defaultHoverExitLinger: Double = 1.5
 
     /// Layout-driving state, as its two layers. Written only when the presented
     /// shape or content actually changes, and a transition that moves both layers
@@ -78,9 +77,9 @@ final class Coordinator {
     /// Whether media is actively playing — with the surface tucked
     /// (state == .hidden) it arms the click-invoke zone (`canInvoke`): a
     /// deliberate click on the style's region opens the expanded appearance
-    /// (`invoke()`). Hover never does;
-    /// an empty region does not react to the pointer (the region sits on the
-    /// menu-bar traffic lane, and hover-invocation fired by accident).
+    /// (`invoke()`), and so does the pointer resting on it for the hover-intent
+    /// delay (`hoverInvoke`) — the delay is what spares a cursor crossing the
+    /// menu-bar traffic lane.
     /// Written only on play/pause flips, never on the position tick — the menu
     /// bar's Play/Pause label leans on that guarantee too: it renders this flag
     /// directly, and a per-tick write would rebuild the menu (the cost of that is
@@ -225,10 +224,13 @@ final class Coordinator {
     @ObservationIgnored private let keyboardBrightnessController: any KeyboardBrightnessController
     @ObservationIgnored private let clock: any SleepClock
     @ObservationIgnored private let hudRevertDelay: Double
-    @ObservationIgnored private let nowPlayingLinger: Double
+    /// Chosen in Settings (`setNotificationDuration`).
+    @ObservationIgnored private var nowPlayingLinger: Double
     @ObservationIgnored private let invokedLinger: Double
     @ObservationIgnored private let hoverIntentDelay: Double
     @ObservationIgnored private let hoverOutDebounce: Double
+    /// Chosen in Settings (`setHoverExitLinger`).
+    @ObservationIgnored private var hoverExitLinger: Double
     @ObservationIgnored private let scrubGraceWindow: Double
     /// Browser media is ignored by default (MediaSourceFilter): autoplay
     /// videos surface the now-playing for every feed scroll. The Settings
@@ -289,25 +291,19 @@ final class Coordinator {
     /// restarts the timer through the same plain path: a tail living only in
     /// that argument would hand the graze back the whole linger it has just spent.
     @ObservationIgnored private var currentLinger: Double
-    /// Provenance of `currentLinger` — true only for a click-invoked
-    /// appearance. A flag, not a value compare against `invokedLinger`:
-    /// injected durations that happened to coincide would silently turn every
-    /// re-linger into a full tail.
-    @ObservationIgnored private var lingerIsInvoked = false
 
-    /// The one writer of the pair above outside `init`: a linger and whether it is
-    /// the invoked one always change together, so no site can set one and forget
-    /// the other. A finished hover's cap (`commitHover`) shortens the linger in
-    /// place and leaves the provenance alone, on purpose.
-    private func oweLinger(_ seconds: Double, invoked: Bool) {
+    /// The one writer of `currentLinger` outside `init`.
+    private func oweLinger(_ seconds: Double) {
         currentLinger = seconds
-        lingerIsInvoked = invoked
     }
 
     @ObservationIgnored private var consumptionTasks: [Task<Void, Never>] = []
     @ObservationIgnored private var hudRevertTask: Task<Void, Never>?
     @ObservationIgnored private var lingerTask: Task<Void, Never>?
     @ObservationIgnored private var hoverIntentTask: Task<Void, Never>?
+    /// The pointer resting on an invoke zone, waiting out the delay before it
+    /// opens the player (`hoverInvoke`).
+    @ObservationIgnored private var hoverInvokeTask: Task<Void, Never>?
     /// The seek-in-flight authority window (pure decision in ScrubGrace);
     /// the timer that expires it honestly lives here, on the injected clock.
     @ObservationIgnored private var scrubGrace: ScrubGrace
@@ -335,6 +331,7 @@ final class Coordinator {
         invokedLinger: Double = Coordinator.defaultInvokedLinger,
         hoverIntentDelay: Double = Coordinator.defaultHoverIntentDelay,
         hoverOutDebounce: Double = Coordinator.defaultHoverOutDebounce,
+        hoverExitLinger: Double = Coordinator.defaultHoverExitLinger,
         scrubGraceWindow: Double = ScrubGrace.defaultWindow,
         scrubConfirmTolerance: Double = ScrubGrace.defaultConfirmTolerance,
         ignoresBrowserMedia: Bool = true,
@@ -354,12 +351,12 @@ final class Coordinator {
         self.invokedLinger = invokedLinger
         self.hoverIntentDelay = hoverIntentDelay
         self.hoverOutDebounce = hoverOutDebounce
+        self.hoverExitLinger = hoverExitLinger
         self.scrubGraceWindow = scrubGraceWindow
         scrubGrace = ScrubGrace(confirmTolerance: scrubConfirmTolerance)
         self.ignoresBrowserMedia = ignoresBrowserMedia
         self.reactiveNowPlaying = reactiveNowPlaying
         currentLinger = nowPlayingLinger
-        lingerIsInvoked = false
     }
 
     // MARK: - Settings (live preference changes)
@@ -379,6 +376,17 @@ final class Coordinator {
     /// it only decides whether the next media event surfaces on its own.
     func setReactiveNowPlaying(_ reactive: Bool) {
         reactiveNowPlaying = reactive
+    }
+
+    /// How long the next notification stays up. One already on screen keeps
+    /// the duration it was raised with.
+    func setNotificationDuration(_ seconds: Double) {
+        nowPlayingLinger = max(0, seconds)
+    }
+
+    /// How long the player stays once the pointer leaves it, from the next exit.
+    func setHoverExitLinger(_ seconds: Double) {
+        hoverExitLinger = max(0, seconds)
     }
 
     /// Begins consuming the injected sources. Consumption happens on the main
@@ -418,9 +426,9 @@ final class Coordinator {
     /// (empty) style region opens the expanded player directly — the user
     /// clicked because they want to see/control, and the pointer is already
     /// on the fresh surface, so a compact would only flash on its way to the
-    /// hover expansion anyway. Closing is spatial: pointer leaves → collapse
-    /// to compact → the invoked linger (longer than the reactive one) tucks
-    /// it. Only meaningful while nothing is visible and media is playing —
+    /// hover expansion anyway. Closing is spatial: once the pointer leaves, the
+    /// exit linger tucks it; the invoked linger (longer than the reactive one)
+    /// covers a pointer that never comes in. Only meaningful while nothing is visible and media is playing —
     /// with a surface up, clicks route through its own controls instead;
     /// paused media stays invokable only by a media event.
     func invoke(on surface: PresentationLayers.Surface = .both) {
@@ -429,11 +437,28 @@ final class Coordinator {
         // monitor, whose immediate sample finds the pointer already inside
         // (the click that got here landed in that exact rect) and re-enters
         // the hover path — which must already see the invoked duration.
-        oweLinger(invokedLinger, invoked: true)
+        hoverInvokeTask?.cancel()
+        hoverInvokeTask = nil
+        oweLinger(invokedLinger)
         layers.nowPlaying = PresentationLayers.Appearance(track: track, expanded: true, invoked: true)
         // Split notifications: a reactive surface the click took the appearance from is empty now.
         releaseEmptiedSurfaces()
         restartLingerTimer()
+    }
+
+    /// The pointer arriving on (or leaving) an invoke zone: resting there for the
+    /// hover-intent delay opens the player as a click would, so the notch opens
+    /// under the pointer alone. The delay is what keeps a cursor crossing the
+    /// top of the screen from opening it on its way; leaving cancels it. Refused
+    /// for exactly what `invoke` refuses, at both ends of the wait.
+    func hoverInvoke(_ inside: Bool, on surface: PresentationLayers.Surface = .both) {
+        hoverInvokeTask?.cancel()
+        hoverInvokeTask = nil
+        guard inside, canInvoke(on: surface) else { return }
+        hoverInvokeTask = scheduleTimer(after: hoverIntentDelay) { [weak self] in
+            self?.hoverInvokeTask = nil
+            self?.invoke(on: surface)
+        }
     }
 
     /// Whether a click-invoke would act now: nothing visible and media playing.
@@ -632,25 +657,14 @@ final class Coordinator {
             if case .nowPlaying(_, expanded: false) = layers.state(on: surface) {
                 layers.nowPlaying?.expanded = true
             }
-        } else if case .nowPlaying(_, let expanded) = layers.state(on: surface) {
-            if expanded {
-                layers.nowPlaying?.expanded = false
-            }
-            // Any finished hover on the REACTIVE appearance buys the short
-            // re-linger, not a fresh full one (calibration-in-test — see
-            // hoverExitRelinger). The invoked appearance keeps its full tail
-            // (provenance flag): its pointer sits on the surface from the
-            // click itself, so a capped re-linger would make the invoked
-            // linger unreachable again — the exact production bug the
-            // invoked-linger tests pin.
-            //
-            // The cap goes into the appearance's own duration, not into one
-            // restart: artwork landing during the tail restarts the timer from
-            // that duration, and a cap held only in an argument is undone by
-            // the next refinement — the graze gets its whole 3 s back.
-            if !lingerIsInvoked {
-                currentLinger = min(currentLinger, Self.hoverExitRelinger)
-            }
+        } else if case .nowPlaying = layers.state(on: surface) {
+            // Leaving keeps the player as it is — expanded stays expanded — for
+            // the exit linger chosen in Settings, then it tucks away whole, the
+            // way it came out of the notch. The linger goes into the
+            // appearance's own duration, not into one restart: artwork landing
+            // during the tail restarts the timer from that duration, and a tail
+            // held only in an argument would be undone by the next refinement.
+            oweLinger(hoverExitLinger)
             restartLingerTimer()
         }
     }
@@ -660,7 +674,7 @@ final class Coordinator {
     private func hideNowPlaying() {
         layers.nowPlaying = nil
         cancelLinger()
-        oweLinger(nowPlayingLinger, invoked: false)
+        oweLinger(nowPlayingLinger)
         releaseEmptiedSurfaces()
     }
 
@@ -969,11 +983,7 @@ final class Coordinator {
         // makes it reactive, drawn in the notifications style.
         let staysInvoked = wasInvoked && (!surfacingEvent || isHovering)
         if surfacingEvent {
-            if staysInvoked {
-                oweLinger(invokedLinger, invoked: true)
-            } else {
-                oweLinger(nowPlayingLinger, invoked: false)
-            }
+            oweLinger(staysInvoked ? invokedLinger : nowPlayingLinger)
         }
         if showsSample {
             showsSample = false

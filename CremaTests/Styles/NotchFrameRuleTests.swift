@@ -51,9 +51,9 @@ struct NotchFrameRuleTests {
         ]
     }
 
-    @Test func compactAnchorsAtTheSlitTuckedInsideIt() {
+    @Test func compactAnchorsAtTheSlitAndSpreadsPastIt() {
         let frame = style.frame(for: .nowPlaying(track, expanded: false), on: notched)
-        #expect(frame.width == slitWidth - 2 * NotchMetrics.lateralInset)
+        #expect(frame.width == slitWidth + 2 * NotchMetrics.lateralGrowth)
         #expect(frame.midX == notched.frame.midX)                              // this fixture's slit is centred, so both centres agree
         #expect(frame.maxY == notched.frame.maxY)                              // top flush with the screen top
     }
@@ -82,21 +82,45 @@ struct NotchFrameRuleTests {
         #expect(hud == compact)
     }
 
-    @Test func everyStateNeverOvershootsTheSlit() {
-        // Flush with the cutout is the calibrated ideal (lateralInset 0 — any
-        // tuck reads recessed on hardware); an edge past the slit would land
-        // on live pixels and cover the clickable menu bar. So: within, never
-        // beyond. Asked of the asymmetric panel too, where a display-centred
-        // rule overshoots the right edge by half a point.
+    @Test func everyStateSpreadsTheSameGrowthPastBothEdges() {
+        // The open surface reaches onto the menu bar by the same growth on each
+        // side of the cutout, never further. Asked of the asymmetric panel too,
+        // where a display-centred rule would lean half a point right.
         for geometry in [notched, asymmetric] {
             let slitLeft = geometry.frame.minX + geometry.auxLeft
             let slitRight = geometry.frame.maxX - geometry.auxRight
             for state in visibleStates {
                 let frame = style.frame(for: state, on: geometry)
-                #expect(frame.minX >= slitLeft)
-                #expect(frame.maxX <= slitRight)
+                #expect(frame.minX >= slitLeft - NotchMetrics.lateralGrowth)
+                #expect(frame.maxX <= slitRight + NotchMetrics.lateralGrowth)
+                #expect(slitLeft - frame.minX == frame.maxX - slitRight)
             }
         }
+    }
+
+    @Test func closedTheSurfaceIsTheSlitAndTheLiveActivityFlanksIt() throws {
+        let slit = try #require(NotchStyle.slit(on: asymmetric))
+        let rest = try #require(NotchStyle.restFrame(on: asymmetric))
+        #expect(rest == slit)
+        let live = try #require(NotchStyle.liveActivityFrame(on: asymmetric))
+        #expect(live.midX == slit.midX)
+        #expect(live.height == asymmetric.safeTop)
+        #expect(live.maxY == asymmetric.frame.maxY)
+        #expect(live.width == slit.width + 2 * NotchMetrics.liveActivityWing)
+        #expect(style.invokeZone(on: asymmetric, liveActivity: true) == live)
+        #expect(style.invokeZone(on: asymmetric, liveActivity: false) == slit)
+        let sizes = style.stateSizes(on: asymmetric)
+        #expect(sizes.rest == rest.size)
+        #expect(sizes.liveActivity == live.size)
+        #expect(NotchStyle.liveActivityFrame(on: noNotch) == nil)
+    }
+
+    @Test func theWindowHoldsTheLiveActivityAtItsPeek() throws {
+        let live = try #require(NotchStyle.liveActivityFrame(on: notched))
+        let window = style.windowFrame(on: notched)
+        let peeked = live.insetBy(dx: -NotchMetrics.peekGrowth, dy: 0)
+        #expect(window.minX <= peeked.minX)
+        #expect(window.maxX >= peeked.maxX)
     }
 
     @Test func theSurfaceIsCentredInTheSlitNotInTheDisplay() throws {
@@ -112,8 +136,8 @@ struct NotchFrameRuleTests {
         for state in visibleStates {
             let frame = style.frame(for: state, on: asymmetric)
             #expect(frame.midX == slit.midX)
-            #expect(frame.minX == slit.minX)
-            #expect(frame.maxX == slit.maxX)
+            #expect(frame.minX == slit.minX - NotchMetrics.lateralGrowth)
+            #expect(frame.maxX == slit.maxX + NotchMetrics.lateralGrowth)
         }
     }
 
@@ -215,8 +239,8 @@ struct NotchFrameRuleTests {
 
     @Test func lateralEdgesSnapInwardToDevicePixels() {
         // Fractional aux widths (a scale mode artifact) must not leave the
-        // surface's antialiased edge outside the cutout: both edges land on
-        // the @2x pixel grid, rounded inward (never past the slit).
+        // surface's edge on a fractional pixel: both edges land on the @2x
+        // pixel grid, rounded inward (never past the growth).
         let fractional = ScreenGeometry(
             frame: CGRect(x: 0, y: 0, width: 1512, height: 982),
             safeTop: 32,
@@ -229,7 +253,7 @@ struct NotchFrameRuleTests {
 
         #expect((frame.minX * fractional.scale).truncatingRemainder(dividingBy: 1) == 0)
         #expect((frame.maxX * fractional.scale).truncatingRemainder(dividingBy: 1) == 0)
-        #expect(frame.width <= rawSlitWidth - 2 * NotchMetrics.lateralInset)
+        #expect(frame.width <= rawSlitWidth + 2 * NotchMetrics.lateralGrowth)
     }
 
     @Test func theMorphNeverMovesTheLateralEdges() {

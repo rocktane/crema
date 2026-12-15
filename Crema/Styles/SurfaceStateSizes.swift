@@ -10,6 +10,12 @@ struct SurfaceStateSizes: Equatable {
     var compact: CGSize
     var expanded: CGSize
     var hud: CGSize
+    /// The size a closed surface keeps on screen, for a skin that draws one: the
+    /// notch covers its slit, so it opens out of it and closes back into it. Nil
+    /// for the floating skins, which fade where they stand.
+    var rest: CGSize?
+    /// The notch's live activity, beside the slit while music plays.
+    var liveActivity: CGSize?
 }
 
 private struct SurfaceStateSizesKey: EnvironmentKey {

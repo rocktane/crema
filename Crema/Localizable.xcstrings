@@ -409,23 +409,6 @@
         }
       }
     },
-    "menu.betterDisplay.drawing": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "External display brightness comes from BetterDisplay"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O brilho da tela externa vem do BetterDisplay"
-          }
-        }
-      }
-    },
     "menu.betterDisplay.silent": {
       "extractionState": "manual",
       "localizations": {
@@ -732,23 +715,6 @@
         }
       }
     },
-    "menu.section.indicators": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Indicators"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Indicadores"
-          }
-        }
-      }
-    },
     "menu.section.nowPlaying": {
       "extractionState": "manual",
       "localizations": {
@@ -783,74 +749,6 @@
         }
       }
     },
-    "menu.status.brightnessNoBuiltIn": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Without the built-in display, macOS shows its own brightness indicator"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sem a tela integrada, o macOS mostra o próprio indicador de brilho"
-          }
-        }
-      }
-    },
-    "menu.status.styleFallsBack": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Using Card, since no display has a notch"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usando o Card, porque nenhuma tela tem notch"
-          }
-        }
-      }
-    },
-    "menu.style": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Style for All Displays"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estilo de todas as telas"
-          }
-        }
-      }
-    },
-    "menu.style.appliesEverywhere": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Changes every display at once"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Muda todas as telas de uma vez"
-          }
-        }
-      }
-    },
     "menu.update.available": {
       "extractionState": "manual",
       "localizations": {
@@ -881,23 +779,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mostrar atualização…"
-          }
-        }
-      }
-    },
-    "menu.welcomeTour": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Welcome Tour…"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tour de boas-vindas…"
           }
         }
       }
@@ -1191,6 +1072,91 @@
         }
       }
     },
+    "settings.general.alerts.follow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same style as above"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesmo estilo de cima"
+          }
+        }
+      }
+    },
+    "settings.general.alerts.footer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume, brightness and track changes. With a style of their own, click the notch to open the player."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume, brilho e troca de faixa. Com um estilo próprio, clique no notch para abrir o player."
+          }
+        }
+      }
+    },
+    "settings.general.alerts.footer.needsNotch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the notch opens the player on demand, so notifications keep the style above unless it is Notch."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Só o notch abre o player quando você pede, então as notificações mantêm o estilo de cima, a menos que seja Notch."
+          }
+        }
+      }
+    },
+    "settings.general.alerts.header": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notificações"
+          }
+        }
+      }
+    },
+    "settings.general.alerts.style": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notificações"
+          }
+        }
+      }
+    },
     "settings.general.displays": {
       "extractionState": "manual",
       "localizations": {
@@ -1255,6 +1221,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abrir ajustes de Itens de Início de Sessão…"
+          }
+        }
+      }
+    },
+    "settings.general.menuBarIcon": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show icon in menu bar"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar ícone na barra de menus"
+          }
+        }
+      }
+    },
+    "settings.general.menuBarIcon.footer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When hidden, open Crema again from the Applications folder or Spotlight to come back to Settings."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Com o ícone oculto, abra o Crema de novo pela pasta Aplicativos ou pelo Spotlight para voltar aos Ajustes."
           }
         }
       }
@@ -1514,6 +1514,74 @@
         }
       }
     },
+    "settings.hud.brightnessSteps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen brightness steps"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passos do brilho da tela"
+          }
+        }
+      }
+    },
+    "settings.hud.brightnessSteps.count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld"
+          }
+        }
+      }
+    },
+    "settings.hud.brightnessSteps.footer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How many presses of the brightness key go from dark to full, while Crema replaces the system indicators. macOS uses 16. Option-Shift still makes each press four times smaller."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quantos toques na tecla de brilho vão do escuro ao máximo enquanto o Crema substitui os indicadores do sistema. O macOS usa 16. Option-Shift ainda deixa cada toque quatro vezes menor."
+          }
+        }
+      }
+    },
+    "settings.hud.brightnessSteps.native": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld (like macOS)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld (como o macOS)"
+          }
+        }
+      }
+    },
     "settings.hud.indicator": {
       "extractionState": "manual",
       "localizations": {
@@ -1759,6 +1827,23 @@
         }
       }
     },
+    "settings.hud.shadow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shadow under Card"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sombra sob o Cartão"
+          }
+        }
+      }
+    },
     "settings.hud.suppress": {
       "extractionState": "manual",
       "localizations": {
@@ -1912,6 +1997,74 @@
         }
       }
     },
+    "settings.nowPlaying.hoverExitLinger": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stays open after the pointer leaves"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fica aberto depois que o ponteiro sai"
+          }
+        }
+      }
+    },
+    "settings.nowPlaying.liveActivity": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the cover and waveform around the notch"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar a capa e a onda ao redor do notch"
+          }
+        }
+      }
+    },
+    "settings.nowPlaying.liveActivity.footer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While music plays, the closed notch widens to show the cover on its left and the waveform on its right."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enquanto a música toca, o notch fechado se alarga para mostrar a capa à esquerda e a onda à direita."
+          }
+        }
+      }
+    },
+    "settings.nowPlaying.notificationDuration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notification duration"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duração da notificação"
+          }
+        }
+      }
+    },
     "settings.nowPlaying.reactive": {
       "extractionState": "manual",
       "localizations": {
@@ -1942,6 +2095,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "O player aparece sozinho quando a faixa troca ou a reprodução começa. Desative para mantê-lo oculto até você abri-lo."
+          }
+        }
+      }
+    },
+    "settings.nowPlaying.seconds": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ s"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ s"
+          }
+        }
+      }
+    },
+    "settings.nowPlaying.seconds.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immediately"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imediatamente"
           }
         }
       }
@@ -2010,6 +2197,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Funcionando"
+          }
+        }
+      }
+    },
+    "settings.nowPlaying.timing.footer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How long the player shows when a track changes, and how long it stays once the pointer has left it. Pointing at the notch opens the player."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quanto tempo o player aparece quando a faixa muda, e quanto tempo fica depois que o ponteiro sai. Apontar para o notch abre o player."
+          }
+        }
+      }
+    },
+    "settings.nowPlaying.waveform": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the waveform animation"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar a animação da onda"
           }
         }
       }

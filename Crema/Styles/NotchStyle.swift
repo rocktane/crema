@@ -7,10 +7,10 @@ import SwiftUI
 struct NotchStyle: PresentationStyle {
     /// Directional exit band: laterally the region sits on the clickable menu
     /// bar flanking the slit — kept tight (5 pt, hardware-calibrated), which
-    /// the overshoot pin admits because the lateral edges are static: the
-    /// width is invariant across the VISIBLE states (the morph only travels
-    /// height), and the empty crossing never travels geometry at all (a fade
-    /// at the final rect — docs/STATE-FLOW.md, animation contract 1). Below, the band
+    /// the overshoot pin admits because the lateral edges are static across the
+    /// VISIBLE states: the width is invariant between them (the morph only
+    /// travels height), and hover is disarmed over the hidden surface the open
+    /// grows out of. Below, the band
     /// hangs over app content (a little more forgiveness); the top edge is
     /// the screen edge — pinned, only reachable where another display stacks
     /// above, and the comfort band alone covers that rare crossing.
@@ -64,19 +64,17 @@ struct NotchStyle: PresentationStyle {
         // state's height is `safeTop` (the slit, the visual origin) plus a drop
         // into the visible-pixel area below the cutout.
         //
-        // Every state stays at the slit width (+ corner bleed): the surface
-        // reads as the physical cutout stretching down, Dynamic Island style,
-        // and never covers the clickable menu bar that flanks the notch.
-        // Expanded only grows the drop; hover exit tracks the current state's
-        // rect plus its band, so the hysteresis holds without a state-blind
-        // union (docs/DECISIONS.md: hover-follows-the-eye).
+        // Every visible state is the slit widened by the same growth on each
+        // side: the surface reads as the cutout spreading out and down, its top
+        // corners flaring into the menu bar beside it (NotchShape). Expanded only
+        // grows the drop, so the lateral edges hold still between the visible
+        // states; hover exit tracks the current state's rect plus its band, so
+        // the hysteresis holds without a state-blind union (docs/DECISIONS.md:
+        // hover-follows-the-eye).
         let compactSize = CGSize(
-            width: slit.width - 2 * NotchMetrics.lateralInset,
+            width: Self.bandWidth(slit: slit),
             height: geometry.safeTop + NotchMetrics.compactDrop
         )
-        // Same width in every state: widening would land edges on live pixels
-        // beside the slit and move them during the morph — both the lateral
-        // residue and the shimmer the design forbids.
         let expandedSize = CGSize(
             width: compactSize.width,
             height: geometry.safeTop + NotchMetrics.expandedDrop
@@ -94,6 +92,55 @@ struct NotchStyle: PresentationStyle {
         }
     }
 
+    /// The width every visible state shares.
+    static func bandWidth(slit: CGRect) -> CGFloat {
+        slit.width + 2 * NotchMetrics.lateralGrowth
+    }
+
+    /// The live activity's rect: the slit widened by a wing on each side, at the
+    /// slit's own height, so the cover and the waveform sit on the menu bar
+    /// beside the cutout. Nil with no slit.
+    static func liveActivityFrame(on geometry: ScreenGeometry) -> CGRect? {
+        guard let slit = slit(on: geometry) else { return nil }
+        let size = CGSize(width: slit.width + 2 * NotchMetrics.liveActivityWing, height: geometry.safeTop)
+        return NotchStyle().topAnchored(size, centeredIn: slit, on: geometry)
+    }
+
+    /// The slit as the closed surface covers it, snapped like every state.
+    static func restFrame(on geometry: ScreenGeometry) -> CGRect? {
+        guard let slit = slit(on: geometry) else { return nil }
+        let size = CGSize(width: slit.width - 2 * NotchMetrics.lateralInset, height: geometry.safeTop)
+        return NotchStyle().topAnchored(size, centeredIn: slit, on: geometry)
+    }
+
+    private static let referenceTrack = NowPlaying(title: "", isPlaying: true, position: 0)
+    private static let referenceHUD = SystemHUD(kind: .volume, value: 0)
+
+    /// The rule's sizes plus the two the notch draws while closed: the slit
+    /// itself, which the open grows out of and the close shrinks back into, and
+    /// the live activity.
+    func stateSizes(on geometry: ScreenGeometry) -> SurfaceStateSizes {
+        SurfaceStateSizes(
+            compact: frame(for: .nowPlaying(Self.referenceTrack, expanded: false), on: geometry).size,
+            expanded: frame(for: .nowPlaying(Self.referenceTrack, expanded: true), on: geometry).size,
+            hud: frame(for: .hud(Self.referenceHUD), on: geometry).size,
+            rest: Self.restFrame(on: geometry)?.size,
+            liveActivity: Self.liveActivityFrame(on: geometry)?.size
+        )
+    }
+
+    /// The fixed window also holds the live activity at its hover peek, plus the
+    /// open spring's headroom beside it.
+    func windowFrame(on geometry: ScreenGeometry) -> CGRect {
+        let window = fixedWindowFrame(on: geometry, anchor: .top)
+        guard let live = Self.liveActivityFrame(on: geometry) else { return window }
+        let reach = live.width / 2 + NotchMetrics.peekGrowth + SurfaceAnimation.overshootHeadroom
+        let minX = min(window.minX, live.midX - reach)
+        let maxX = max(window.maxX, live.midX + reach)
+        return CGRect(x: minX, y: window.minY, width: maxX - minX, height: window.height)
+            .placeableAsWindow(anchor: .top)
+    }
+
     /// Centered in the slit — the cutout's own centre, derived from the rect
     /// `slit(on:)` built out of the two edges, never the display's midX (the
     /// hardware is not obliged to be symmetric, and this one is not). Anchored
@@ -103,7 +150,7 @@ struct NotchStyle: PresentationStyle {
     /// rest, but a visible shimmer while the content animates and the edge
     /// re-rasterizes. Inward, because a half-pixel deficit hides against the
     /// black cutout while an excess sits on live pixels.
-    private func topAnchored(_ size: CGSize, centeredIn slit: CGRect, on geometry: ScreenGeometry) -> CGRect {
+    func topAnchored(_ size: CGSize, centeredIn slit: CGRect, on geometry: ScreenGeometry) -> CGRect {
         let scale = max(geometry.scale, 1)
         let left = ((slit.midX - size.width / 2) * scale).rounded(.up) / scale
         let right = ((slit.midX + size.width / 2) * scale).rounded(.down) / scale
@@ -124,6 +171,12 @@ struct NotchStyle: PresentationStyle {
     /// clicks over live menu bar (docs/DECISIONS.md: the-slit-is-found-from-its-edges).
     func invokeZone(on geometry: ScreenGeometry) -> CGRect? {
         Self.slit(on: geometry)
+    }
+
+    /// The invoke zone while the live activity shows: its whole rect, so the
+    /// cover and the waveform beside the slit open the player too.
+    func invokeZone(on geometry: ScreenGeometry, liveActivity: Bool) -> CGRect? {
+        liveActivity ? Self.liveActivityFrame(on: geometry) : invokeZone(on: geometry)
     }
 
     @MainActor
@@ -154,6 +207,23 @@ enum NotchMetrics {
     /// edge, like the card's). Never negative — an overhang sits on live
     /// menu-bar pixels even at rest.
     static let lateralInset: CGFloat = 0
+
+    /// How far each side of the open surface (compact, HUD, expanded) reaches
+    /// past the slit, onto the menu bar: the room the content gains, the top
+    /// corners flaring into the bar so the edge reads as the cutout spreading.
+    static let lateralGrowth: CGFloat = 40
+
+    /// The live activity's reach past each side of the slit, at the slit's
+    /// height: the cover on the left, the waveform on the right.
+    static let liveActivityWing: CGFloat = 34
+    /// The live activity's cover: square, inset from the band's base.
+    static let liveActivityArtworkInset: CGFloat = 6
+    static let liveActivityArtworkRadius: CGFloat = 5
+    /// What the pointer resting on the closed notch adds, before it opens: a
+    /// little wider on each side and a little deeper, the surface leaning
+    /// toward the pointer.
+    static let peekGrowth: CGFloat = 8
+    static let peekDrop: CGFloat = 6
 
     /// How far the surface drops below the slit, into visible pixels. This is
     /// the height of the usable content band (the frame is `safeTop + drop`):

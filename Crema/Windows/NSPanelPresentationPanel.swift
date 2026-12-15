@@ -47,6 +47,10 @@ final class NSPanelPresentationPanel: PresentationPanel {
     /// the compact rule frame — for the notch, the slit band — so the menus
     /// flanking it keep falling through untouched.
     private var invokeZone: CGRect = .zero
+    /// Whether the pointer was on the invoke zone at the last routing sample:
+    /// its arrival makes the closed surface lean toward it and starts the wait
+    /// before it opens (`Coordinator.hoverInvoke`), its departure undoes both.
+    private var pointerOnInvokeZone = false
     private var localMouseMonitor: Any?
     private var globalMouseMonitor: Any?
     /// For reporting the click-invoke intent; the panel never reads state
@@ -421,11 +425,25 @@ final class NSPanelPresentationPanel: PresentationPanel {
         // Right/other buttons inside the zone are captured but not acted on:
         // the zone is the notch's dead slit, where they have nothing to hit
         // anyway (ignoresMouseEvents cannot be scoped per button).
-        let interactive = SurfaceClickThrough.isInteractive(point, surface: interactiveRect)
-            || SurfaceClickThrough.isInteractive(point, surface: invokeZone)
+        let onInvokeZone = SurfaceClickThrough.isInteractive(point, surface: invokeZone)
+        let interactive = SurfaceClickThrough.isInteractive(point, surface: interactiveRect) || onInvokeZone
         if panel.ignoresMouseEvents == interactive {
             panel.ignoresMouseEvents = !interactive
         }
+        trackInvokeZoneHover(onInvokeZone)
+    }
+
+    /// The pointer resting on the closed notch opens it, the way a click there
+    /// does, after the hover-intent delay; meanwhile the surface leans toward
+    /// it. Reported on transitions only. A zone that disarms under the pointer
+    /// (the player it opened is up) reads as a departure, which ends the lean.
+    private func trackInvokeZoneHover(_ inside: Bool) {
+        guard inside != pointerOnInvokeZone else { return }
+        pointerOnInvokeZone = inside
+        if displayPolicy.peeking != inside {
+            displayPolicy.peeking = inside
+        }
+        coordinator?.hoverInvoke(inside, on: surface.layers)
     }
 }
 

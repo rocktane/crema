@@ -67,7 +67,7 @@ struct CoordinatorHoverIntentTests {
         #expect(h.coordinator.state == .nowPlaying(track, expanded: false))
     }
 
-    @Test func collapsesOnlyAfterTheOutDebounce() async {
+    @Test func leavesOnlyAfterTheOutDebounceThenStaysForTheExitLinger() async {
         let h = await showingCompact()
         await expand(h)
 
@@ -79,7 +79,11 @@ struct CoordinatorHoverIntentTests {
         #expect(h.clock.delays.last == Coordinator.defaultHoverOutDebounce)
 
         h.clock.advance()
-        #expect(await eventually { h.coordinator.state == .nowPlaying(track, expanded: false) })
+        // The exit keeps the player as it is for the exit linger, then tucks it.
+        await h.clock.waitForSleep(delay: Coordinator.defaultHoverExitLinger)
+        #expect(h.coordinator.state == .nowPlaying(track, expanded: true))
+        h.clock.advance(delay: Coordinator.defaultHoverExitLinger)
+        #expect(await eventually { h.coordinator.state == .hidden })
     }
 
     @Test func reenteringDuringTheDebounceKeepsItExpanded() async {
@@ -107,13 +111,13 @@ struct CoordinatorHoverIntentTests {
         h.nowPlayingSource.emit(paused)
         #expect(await eventually { h.coordinator.state == .nowPlaying(paused, expanded: true) })
 
-        // Pointer leaves → collapse + linger → tucked away.
+        // Pointer leaves → the exit linger → tucked away.
         h.coordinator.hoverIntent(false)
         await h.clock.waitForSleep(delay: Coordinator.defaultHoverOutDebounce)
         h.clock.advance(delay: Coordinator.defaultHoverOutDebounce)
-        // Hover-out buys the short re-linger, not a fresh full one.
-        await h.clock.waitForSleep(delay: Coordinator.hoverExitRelinger)
-        h.clock.advance(delay: Coordinator.hoverExitRelinger)
+        // Hover-out buys the exit linger, not a fresh full one.
+        await h.clock.waitForSleep(delay: Coordinator.defaultHoverExitLinger)
+        h.clock.advance(delay: Coordinator.defaultHoverExitLinger)
         #expect(await eventually { h.coordinator.state == .hidden })
 
         // Resume with no pointer on the notch: it must return compact.
@@ -124,7 +128,7 @@ struct CoordinatorHoverIntentTests {
     @Test func lingerNeverTucksWhileThePointerIsInside() async {
         let h = await showingCompact(nowPlayingLinger: 0.05)
         // A pointer graze: enter (holds the linger), leave before the intent
-        // fires, debounce commits the no-op collapse and restarts the linger.
+        // fires, debounce commits the exit and arms the exit linger.
         h.coordinator.hoverIntent(true)
         await h.clock.waitForSleep(delay: Coordinator.defaultHoverIntentDelay)
         // Inside, the linger is off the clock: the arrival cancels it at once
@@ -136,9 +140,9 @@ struct CoordinatorHoverIntentTests {
         await h.clock.waitForSleep(delay: Coordinator.defaultHoverOutDebounce)
         h.clock.advance(delay: Coordinator.defaultHoverOutDebounce)
 
-        // The restarted linger tucks the surface once the pointer is away.
-        await h.clock.waitForSleep(delay: 0.05)
-        h.clock.advance(delay: 0.05)
+        // The exit linger tucks the surface once the pointer is away.
+        await h.clock.waitForSleep(delay: Coordinator.defaultHoverExitLinger)
+        h.clock.advance(delay: Coordinator.defaultHoverExitLinger)
         #expect(await eventually { h.coordinator.state == .hidden })
     }
 
@@ -155,15 +159,18 @@ struct CoordinatorHoverIntentTests {
         h.coordinator.hoverIntent(false)
         await h.clock.waitForSleep(delay: Coordinator.defaultHoverOutDebounce)
         h.clock.advance(delay: Coordinator.defaultHoverOutDebounce)
-        #expect(await eventually { h.coordinator.state == .nowPlaying(track, expanded: false) })
+        await h.clock.waitForSleep(delay: Coordinator.defaultHoverExitLinger)
 
-        // Immediate-style gesture: both edges commit at once. The clock stays
-        // parked — any diversion to the debounced path would leave the state
-        // expanded here, waiting on an advance this test never gives.
+        // Immediate-style gesture: both edges commit at once. Any diversion to
+        // the debounced path would park the out-debounce instead of the exit
+        // linger, and the tuck below would never come.
         h.coordinator.hover(true, on: .both)
         #expect(h.coordinator.state == .nowPlaying(track, expanded: true))
         h.coordinator.hover(false, on: .both)
-        #expect(h.coordinator.state == .nowPlaying(track, expanded: false))
+        await h.clock.waitForSleep(delay: Coordinator.defaultHoverExitLinger)
+        #expect(!h.clock.isParked(delay: Coordinator.defaultHoverOutDebounce))
+        h.clock.advance(delay: Coordinator.defaultHoverExitLinger)
+        #expect(await eventually { h.coordinator.state == .hidden })
     }
 
     /// The control pair: a genuinely in-flight debounced gesture still routes
@@ -179,11 +186,13 @@ struct CoordinatorHoverIntentTests {
         await h.clock.waitForSleep(delay: Coordinator.defaultHoverIntentDelay)
 
         h.coordinator.hover(false, on: .both)
-        // Diverted: still expanded until the out-debounce elapses.
-        #expect(h.coordinator.state == .nowPlaying(track, expanded: true))
+        // Diverted: the out-debounce parks first, and only its end arms the exit
+        // linger.
         await h.clock.waitForSleep(delay: Coordinator.defaultHoverOutDebounce)
+        #expect(!h.clock.isParked(delay: Coordinator.defaultHoverExitLinger))
         h.clock.advance(delay: Coordinator.defaultHoverOutDebounce)
-        #expect(await eventually { h.coordinator.state == .nowPlaying(track, expanded: false) })
+        await h.clock.waitForSleep(delay: Coordinator.defaultHoverExitLinger)
+        #expect(h.coordinator.state == .nowPlaying(track, expanded: true))
     }
 
     @Test func delaysAreConfigurable() async {
