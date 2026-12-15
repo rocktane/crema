@@ -28,4 +28,11 @@ struct MediaKeyStepperTests {
     @Test func muteIsNotAStep() {
         #expect(MediaKeyStepper.next(from: 0.5, key: .mute, fine: false) == nil)
     }
+
+    @Test func moreStepsMakeEachPressSmaller() {
+        #expect(MediaKeyStepper.next(from: 0.5, key: .screenBrightnessUp, fine: false, steps: 32) == 0.5 + 1.0 / 32.0)
+        #expect(MediaKeyStepper.next(from: 0.5, key: .screenBrightnessDown, fine: false, steps: 64) == 0.5 - 1.0 / 64.0)
+        // The fine step never gets coarser than the coarse one.
+        #expect(MediaKeyStepper.next(from: 0.5, key: .screenBrightnessUp, fine: true, steps: 128) == 0.5 + 1.0 / 128.0)
+    }
 }

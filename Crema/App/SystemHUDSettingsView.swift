@@ -3,6 +3,7 @@ import SwiftUI
 struct SystemHUDSettingsView: View {
     let core: AppCore
     @AppStorage(Preferences.suppressesNativeOSDKey) private var suppress = false
+    @AppStorage(Preferences.screenBrightnessStepsKey) private var brightnessSteps = Preferences.defaultScreenBrightnessSteps
 
     var body: some View {
         Form {
@@ -29,6 +30,25 @@ struct SystemHUDSettingsView: View {
             } footer: {
                 SuppressionNotes(core: core)
                     .settingsFootnote()
+            }
+
+            Section {
+                Picker(selection: $brightnessSteps) {
+                    ForEach(Preferences.screenBrightnessStepsChoices, id: \.self) { steps in
+                        Text(brightnessStepsLabel(steps)).tag(steps)
+                    }
+                } label: {
+                    Text(String(localized: "settings.hud.brightnessSteps", defaultValue: "Screen brightness steps"))
+                }
+                .disabled(!suppress)
+                .onChange(of: brightnessSteps) { _, new in core.setScreenBrightnessSteps(new) }
+            } footer: {
+                Text(String(
+                    localized: "settings.hud.brightnessSteps.footer",
+                    // swiftlint:disable:next line_length - one line, so check-catalog.py reads the defaultValue
+                    defaultValue: "How many presses of the brightness key go from dark to full, while Crema replaces the system indicators. macOS uses 16. Option-Shift still makes each press four times smaller."
+                ))
+                .settingsFootnote()
             }
 
             // Explaining the integration is always worth doing — that is what a
@@ -114,5 +134,11 @@ struct SystemHUDSettingsView: View {
                 defaultValue: "While Crema replaces the system indicators, it sets up BetterDisplay for you: it turns on “Dispatch OSD notifications” and turns off BetterDisplay’s own indicator. When you quit Crema, everything goes back to how it was."
             ))
         }
+    }
+
+    private func brightnessStepsLabel(_ steps: Int) -> String {
+        steps == MediaKeyStepper.nativeSteps
+            ? String(localized: "settings.hud.brightnessSteps.native", defaultValue: "\(steps) (like macOS)")
+            : String(localized: "settings.hud.brightnessSteps.count", defaultValue: "\(steps)")
     }
 }

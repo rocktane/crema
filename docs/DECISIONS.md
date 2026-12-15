@@ -390,20 +390,14 @@ track [halfKnob, length − halfKnob] linearly with the value (the native thumb
 mapping); the fill boundary never escapes the knob's own body
 (|boundary − center| ≤ halfKnob), so the capsule still reads as one piece.
 
-**The now-playing scrubber is drawn on the capsule too.** The stock `Slider`,
-on the reasoning that a precision gesture wants a permanent grab handle, is
-refused: beside the HUD the two bars read as a mistake rather than as two
-decisions — the HUD thumbless and white, the scrubber carrying an always-visible
-thumb and a fill tinted with the artwork accent. The author's rule for it is
-this entry's own — no tip at rest, one on hover, white.
+**Playback progress uses the cover tone.** The player already extracts a
+contrast-adjusted color for the waveform. Reusing it for the elapsed portion
+of the track connects the compact and expanded states without another image
+decode. A missing or monochrome cover leaves the fill white. System levels
+stay white because the current album has no bearing on the level being set.
 
-So the drawing lives in `CapsuleTrack`, shared by both, and the reasoning
-inverts rather than disappears: the grab handle is still wanted *during the
-gesture*, and hover plus drag is exactly when it is there. What the scrubber
-gives up is a handle at REST, which is not precision — it is clutter on a
-surface that spends its life not being dragged.
-
-One difference stays, and it is not drift. The HUD's knob follows the
+Both controls use `CapsuleTrack` and reveal the handle during hover and drag.
+The HUD's knob follows the
 per-surface pointer signal (`SurfaceDisplayPolicy.pointerInside`), because
 hovering a HUD holds it open and the affordance belongs to the whole surface.
 The scrubber's is LOCAL to the row: it sits inside a bigger card that hover does
@@ -3087,3 +3081,28 @@ easeOut that Reduce Motion lands dry. The glyph also resolves its geometry as
 one group (`geometryGroup()`), so a surface's spring moves it as a block and the
 bars' frames stay the clock's: without it, a reappearance by a track change
 squashes three bars to 0.5 pt for a frame in 1 of 5 trials, and with it in 0.
+
+
+### notch-live-artwork
+
+The idle notch leaves its corners to the hardware. A rectangular backing
+behind the animated outline filled the transparent corners. While playing,
+the cover and waveform occupy slots outside the camera, with room for the
+outer curves. The panel and the click target use the same live frame.
+This reserves 46 pt of the menu bar on each side while live activity is
+visible. Keeping the curved margins clickable avoids passing a click on
+the black surface to a menu item underneath.
+
+The closed notch always uses the medium cover. Notch and Card remember
+independent player sizes. Their fixed windows reserve the largest header.
+Smaller headers shorten the rendered surface and its click region together.
+When the notch closes without live activity, its opaque outline retracts
+to zero height. Fading the black separately left a translucent second edge.
+
+### player-background-click
+
+The optional action sits behind the player. A drag on the scrubber or a
+transport press belongs to that control. A click on the idle notch keeps
+opening the player. Clicking its background can open Settings or bring the
+current player forward. The default does nothing. Only a running app matching
+the source can be opened, and an unknown source leaves the desktop alone.

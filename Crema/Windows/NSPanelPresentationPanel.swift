@@ -47,6 +47,10 @@ final class NSPanelPresentationPanel: PresentationPanel {
     /// the compact rule frame — for the notch, the slit band — so the menus
     /// flanking it keep falling through untouched.
     private var invokeZone: CGRect = .zero
+    /// Whether the pointer was on the invoke zone at the last routing sample:
+    /// its arrival makes the closed surface lean toward it and starts the wait
+    /// before it opens (`Coordinator.hoverInvoke`), its departure undoes both.
+    private var pointerOnInvokeZone = false
     private var localMouseMonitor: Any?
     private var globalMouseMonitor: Any?
     /// For reporting the click-invoke intent; the panel never reads state
@@ -143,6 +147,7 @@ final class NSPanelPresentationPanel: PresentationPanel {
         let root = surface.makeView(coordinator: coordinator, displayPolicy: displayPolicy)
             .environment(\.notchSlitInset, screen.geometry.safeTop)
             .environment(\.surfaceStateSizes, stateSizes)
+            .environment(\.surfaceTopInset, surface.surfaceTopInset)
             .environment(\.lowPowerMode, lowPower)
             .environment(\.surfaceSizeReporter, { [sizeRelay] size in sizeRelay.onChange?(size) })
 
@@ -249,7 +254,9 @@ final class NSPanelPresentationPanel: PresentationPanel {
         // hover-follows-the-eye).
         if !frame.isEmpty {
             let rendered = reportedSurfaceSize.map { size in
-                SurfaceClickThrough.surfaceRect(size: size, window: fixedWindowFrame, anchor: surface.surfaceVerticalAnchor)
+                SurfaceClickThrough.surfaceRect(
+                    size: size, window: fixedWindowFrame, anchor: surface.surfaceVerticalAnchor, topInset: surface.surfaceTopInset
+                )
             }
             if let regions = SurfaceHoverRegions.forApply(
                 ruleFrame: frame, lastRendered: rendered, margins: surface.hoverExitMargins
@@ -305,7 +312,9 @@ final class NSPanelPresentationPanel: PresentationPanel {
         guard let size = reportedSurfaceSize else { return }
         var visible: CGRect = currentFrame.isEmpty
             ? .zero
-            : SurfaceClickThrough.surfaceRect(size: size, window: fixedWindowFrame, anchor: surface.surfaceVerticalAnchor)
+            : SurfaceClickThrough.surfaceRect(
+                size: size, window: fixedWindowFrame, anchor: surface.surfaceVerticalAnchor, topInset: surface.surfaceTopInset
+            )
         if tightensToRuleFrame {
             // Apply path only: the reported size predates the state, so the
             // click region may not exceed the state's tight rule frame — the
@@ -406,7 +415,7 @@ final class NSPanelPresentationPanel: PresentationPanel {
 
     private func reportInvokeClick(at point: CGPoint) {
         guard SurfaceClickThrough.isInteractive(point, surface: invokeZone) else { return }
-        coordinator?.invoke()
+        coordinator?.invoke(on: surface.layers)
     }
 
     private func routeClicks(at point: CGPoint) {
@@ -416,11 +425,25 @@ final class NSPanelPresentationPanel: PresentationPanel {
         // Right/other buttons inside the zone are captured but not acted on:
         // the zone is the notch's dead slit, where they have nothing to hit
         // anyway (ignoresMouseEvents cannot be scoped per button).
-        let interactive = SurfaceClickThrough.isInteractive(point, surface: interactiveRect)
-            || SurfaceClickThrough.isInteractive(point, surface: invokeZone)
+        let onInvokeZone = SurfaceClickThrough.isInteractive(point, surface: invokeZone)
+        let interactive = SurfaceClickThrough.isInteractive(point, surface: interactiveRect) || onInvokeZone
         if panel.ignoresMouseEvents == interactive {
             panel.ignoresMouseEvents = !interactive
         }
+        trackInvokeZoneHover(onInvokeZone)
+    }
+
+    /// The pointer resting on the closed notch opens it, the way a click there
+    /// does, after the hover-intent delay; meanwhile the surface leans toward
+    /// it. Reported on transitions only. A zone that disarms under the pointer
+    /// (the player it opened is up) reads as a departure, which ends the lean.
+    private func trackInvokeZoneHover(_ inside: Bool) {
+        guard inside != pointerOnInvokeZone else { return }
+        pointerOnInvokeZone = inside
+        if displayPolicy.peeking != inside {
+            displayPolicy.peeking = inside
+        }
+        coordinator?.hoverInvoke(inside, on: surface.layers)
     }
 }
 

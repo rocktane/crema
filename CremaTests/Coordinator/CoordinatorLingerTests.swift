@@ -89,10 +89,10 @@ struct CoordinatorLingerTests {
         #expect(await eventually { h.clock.pendingSleeps == 0 })
 
         h.coordinator.hover(false, on: .both)
-        #expect(h.coordinator.state == .nowPlaying(track, expanded: false))
-        // Hover-out buys the short re-linger, not a fresh full one.
-        await h.clock.waitForSleep(delay: Coordinator.hoverExitRelinger)
-        h.clock.advance(delay: Coordinator.hoverExitRelinger)
+        #expect(h.coordinator.state == .nowPlaying(track, expanded: true))
+        // Hover-out buys the exit linger, not a fresh full one.
+        await h.clock.waitForSleep(delay: Coordinator.defaultHoverExitLinger)
+        h.clock.advance(delay: Coordinator.defaultHoverExitLinger)
         #expect(await eventually { h.coordinator.state == .hidden })
     }
 

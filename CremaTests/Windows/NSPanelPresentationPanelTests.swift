@@ -121,7 +121,7 @@ struct NSPanelPresentationPanelTests {
         let (cardPanel, _, _) = panel(surface: .cardNowPlaying)
         #expect(cardPanel.drawnLayers == .nowPlaying)
         #expect(cardPanel.hudAxis == .horizontal)
-        #expect(cardPanel.currentWindowFrame == Style.card.windowFrame(on: screen.geometry))
+        #expect(cardPanel.currentWindowFrame == PanelSurface.cardNowPlaying.windowFrame(on: screen.geometry))
 
         let (shared, _, _) = panel(.card)
         #expect(shared.drawnLayers == .both)

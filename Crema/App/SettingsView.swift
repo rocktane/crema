@@ -8,6 +8,7 @@ import SwiftUI
 @MainActor
 struct SettingsView: View {
     let core: AppCore
+    @State private var keyboardFocus = false
     @State private var selectedTab: SettingsTab
 
     init(core: AppCore) {
@@ -43,6 +44,8 @@ struct SettingsView: View {
                 .tag(SettingsTab.about)
         }
         .frame(width: 500)
+        .environment(\.showsTileFocus, keyboardFocus)
+        .background { SettingsFocus(keyboard: $keyboardFocus) }
         // A warning that offers its own fix lands ON the fix, rather than naming
         // the tab and leaving the walk to the reader. Consumed immediately, so it
         // steers the window once and never drags it back afterwards.
@@ -56,6 +59,11 @@ struct SettingsView: View {
                 selectedTab = requested
                 core.settingsNavigation.consume()
             }
+            SettingsWindowAccess.didAppear()
+        }
+        .onDisappear {
+            keyboardFocus = false
+            SettingsWindowAccess.didDisappear()
         }
     }
 }
@@ -96,6 +104,9 @@ private struct GeneralSettingsView: View {
     /// of the core rather than of each row, so the two rows in one Section cannot
     /// end up on different desks.
     @State private var wallpaper: NSImage?
+    @AppStorage(Preferences.showsMenuBarIconKey) private var showsMenuBarIcon = Preferences.defaultShowsMenuBarIcon
+    @AppStorage(Preferences.alertsFollowStyleKey) private var alertsFollowStyle = Preferences.defaultAlertsFollowStyle
+    @AppStorage(Preferences.alertStyleKey) private var alertStyle = Preferences.defaultAlertStyle
     /// Mirrors the real login-item status (enabled or pending approval), and is
     /// re-read from it after every attempt — the toggle is a view onto reality,
     /// never a wish that outran it.
@@ -230,6 +241,49 @@ private struct GeneralSettingsView: View {
                 .settingsFootnote()
             }
 
+            // Notifications (the HUD, and the player a media event raises) in the
+            // style above, or in one of their own: the notch then keeps only the
+            // player a click on it opens.
+            Section {
+                Toggle(isOn: Binding(
+                    get: { alertsFollowStyle },
+                    set: { follows in
+                        alertsFollowStyle = follows
+                        core.setAlertsFollowStyle(follows)
+                        rereadRenderedStyles()
+                    }
+                )) {
+                    Text(String(localized: "settings.general.alerts.follow", defaultValue: "Same style as above"))
+                }
+                if !alertsFollowStyle {
+                    LabeledContent {
+                        StylePicker(selection: Binding(
+                            get: { alertStyle },
+                            set: { new in
+                                alertStyle = new
+                                core.setAlertStyle(new)
+                                rereadRenderedStyles()
+                            }
+                        ), wallpaper: wallpaper)
+                    } label: {
+                        Text(String(localized: "settings.general.alerts.style", defaultValue: "Notifications"))
+                    }
+                }
+            } header: {
+                Text(String(localized: "settings.general.alerts.header", defaultValue: "Notifications"))
+            } footer: {
+                Text(alertsFollowStyle || style == .notch
+                    ? String(
+                        localized: "settings.general.alerts.footer",
+                        defaultValue: "Volume, brightness and track changes. With a style of their own, click the notch to open the player."
+                    )
+                    : String(
+                        localized: "settings.general.alerts.footer.needsNotch",
+                        defaultValue: "Only the notch opens the player on demand, so notifications keep the style above unless it is Notch."
+                    ))
+                    .settingsFootnote()
+            }
+
             // Offered wherever there is a display at all. The style popup on a lone
             // panel does repeat the declaration above — but the row also carries the
             // only "show the player here" switch the app has, and withholding it
@@ -264,6 +318,18 @@ private struct GeneralSettingsView: View {
             // this pane, so a pick above makes this section appear or go at once.
             if rendersCard {
                 CardIndicatorSection(core: core, wallpaper: wallpaper, displayNames: cardDisplayNames)
+            }
+
+            Section {
+                Toggle(isOn: $showsMenuBarIcon) {
+                    Text(String(localized: "settings.general.menuBarIcon", defaultValue: "Show icon in menu bar"))
+                }
+            } footer: {
+                Text(String(
+                    localized: "settings.general.menuBarIcon.footer",
+                    defaultValue: "When hidden, open Crema again from the Applications folder or Spotlight to come back to Settings."
+                ))
+                .settingsFootnote()
             }
 
             Section {
@@ -302,87 +368,6 @@ private struct GeneralSettingsView: View {
         // been rebuilt by the time the roster this reads from moves
         // (`AppCore.applyScreenRoster`).
         .onChange(of: core.displayRoster.displays) { rereadRenderedStyles() }
-    }
-}
-
-// MARK: - Now Playing
-
-private struct NowPlayingSettingsView: View {
-    let core: AppCore
-    @AppStorage(Preferences.reactiveNowPlayingKey) private var reactive = Preferences.defaultReactiveNowPlaying
-    @AppStorage(Preferences.showsPlaybackControlsKey) private var showsControls = Preferences.defaultShowsPlaybackControls
-    @AppStorage(Preferences.includesBrowserMediaKey) private var includesBrowsers = Preferences.defaultIncludesBrowserMedia
-
-    var body: some View {
-        Form {
-            // The degradation this tab states: with nothing reporting, every switch
-            // below configures a surface that never appears, and without it here the
-            // menu would be the only place saying so. Same shape the Indicators tab
-            // gives the neighbour integration, and the footer names the channel rather
-            // than a fault — the resting case is nobody playing anything.
-            //
-            // `isActive` is safe to read from a Form body, unlike the readings behind
-            // the menu: it is a guarded mirror written only on a chain selection edge
-            // (NowPlayingMonitor), so it invalidates this pane when the answer
-            // changes and never on a track tick.
-            Section {
-                LabeledContent {
-                    Text(core.nowPlayingMonitor.isActive
-                        ? String(localized: "settings.nowPlaying.source.reporting", defaultValue: "Working")
-                        : String(localized: "settings.nowPlaying.source.notReporting", defaultValue: "No answer"))
-                        .foregroundStyle(core.nowPlayingMonitor.isActive ? .primary : .secondary)
-                } label: {
-                    Text(String(localized: "settings.nowPlaying.source", defaultValue: "Now Playing info"))
-                }
-            } footer: {
-                Text(String(
-                    localized: "settings.nowPlaying.source.footer",
-                    defaultValue: "Crema asks macOS what’s playing. With no answer, the player stays hidden and the options below have no effect."
-                ))
-                .settingsFootnote()
-            }
-
-            Section {
-                Toggle(isOn: $reactive) {
-                    Text(String(localized: "settings.nowPlaying.reactive", defaultValue: "Show the player automatically"))
-                }
-                .onChange(of: reactive) { _, new in core.setReactiveNowPlaying(new) }
-            } footer: {
-                Text(String(
-                    localized: "settings.nowPlaying.reactive.footer",
-                    defaultValue: "The player appears on its own when a track changes or playback starts. Turn this off to keep it hidden until you open it."
-                ))
-                .settingsFootnote()
-            }
-
-            Section {
-                Toggle(isOn: $showsControls) {
-                    Text(String(localized: "settings.nowPlaying.controls", defaultValue: "Show playback controls"))
-                }
-                .onChange(of: showsControls) { _, new in core.setShowsPlaybackControls(new) }
-            } footer: {
-                Text(String(
-                    localized: "settings.nowPlaying.controls.footer",
-                    defaultValue: "When this is off, the player shows only the cover, the title and the progress bar, with no play or skip buttons."
-                ))
-                .settingsFootnote()
-            }
-
-            Section {
-                Toggle(isOn: $includesBrowsers) {
-                    Text(String(localized: "settings.nowPlaying.browsers", defaultValue: "Include browser media"))
-                }
-                .onChange(of: includesBrowsers) { _, new in core.setIncludesBrowserMedia(new) }
-            } footer: {
-                Text(String(
-                    localized: "settings.nowPlaying.browsers.footer",
-                    // swiftlint:disable:next line_length - one line, so check-catalog.py reads the defaultValue
-                    defaultValue: "Includes music playing in Safari, Chrome, and other browsers. This can make the player appear for videos that start playing on their own on websites."
-                ))
-                .settingsFootnote()
-            }
-        }
-        .formStyle(.grouped)
     }
 }
 

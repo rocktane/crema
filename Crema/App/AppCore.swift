@@ -223,9 +223,14 @@ final class AppCore {
             keyboardBrightnessController: graph.keyboardBrightnessController,
             externalScreenBrightnessController: graph.externalScreenBrightnessController,
             volumeReading: graph.volumeSampler,
+            nowPlayingLinger: preferences.notificationDuration,
+            hoverExitLinger: preferences.hoverExitLinger,
             ignoresBrowserMedia: !preferences.includesBrowserMedia,
             reactiveNowPlaying: preferences.reactiveNowPlaying
         )
+
+        coordinator.openPlayerSettings = { SettingsWindowAccess.open() }
+        coordinator.playerOpening = WorkspacePlayerOpening()
 
         // Route the chain's active-source-ended signal into the Coordinator so
         // a dead source's stale snapshot is dropped rather than resurrected;
@@ -331,6 +336,7 @@ final class AppCore {
                 // brightness key at the built-in panel again.
                 screenBrightnessTarget: BrightnessKeyTargetReading.target
             )
+            suppressor.screenBrightnessSteps = preferences.screenBrightnessSteps
             osdSuppressor = suppressor
             // Surface long-suspended domains in the menu. The suppressor fires
             // this on escalation and on recovery; the monitor is pull-read by
@@ -653,6 +659,18 @@ final class AppCore {
         windowManager.refreshStyles()
     }
 
+    /// Notifications in the display's own style, or in one set apart
+    /// (`Preferences.renderedAlertStyle`); the panels are rebuilt either way.
+    func setAlertsFollowStyle(_ follows: Bool) {
+        preferences.alertsFollowStyle = follows
+        windowManager.refreshStyles()
+    }
+
+    func setAlertStyle(_ style: Style) {
+        preferences.alertStyle = style
+        windowManager.refreshStyles()
+    }
+
     func setReactiveNowPlaying(_ reactive: Bool) {
         preferences.reactiveNowPlaying = reactive
         coordinator.setReactiveNowPlaying(reactive)
@@ -790,6 +808,34 @@ final class AppCore {
 
 /// An extension and not the class body, like the ones below: the body sits at
 /// the `type_body_length` ceiling.
+/// The player's timing and the notch's live activity, chosen in Settings: each
+/// persisted and applied live. An extension for the reason the others give: the
+/// body sits at the `type_body_length` ceiling.
+@MainActor
+extension AppCore {
+    func setNotificationDuration(_ seconds: Double) {
+        preferences.notificationDuration = seconds
+        coordinator.setNotificationDuration(seconds)
+    }
+
+    func setHoverExitLinger(_ seconds: Double) {
+        preferences.hoverExitLinger = seconds
+        coordinator.setHoverExitLinger(seconds)
+    }
+
+    func setScreenBrightnessSteps(_ steps: Int) {
+        preferences.screenBrightnessSteps = steps
+        osdSuppressor?.screenBrightnessSteps = steps
+    }
+
+    /// The view reads the preference itself; the frame pass re-arms the invoke
+    /// zone, which covers the live activity's wings while it shows.
+    func setShowsLiveActivity(_ shows: Bool) {
+        preferences.showsLiveActivity = shows
+        windowManager.refreshPresentation()
+    }
+}
+
 @MainActor
 extension AppCore {
     /// Whether turning the replacement on would engage anything: without the
@@ -1560,82 +1606,19 @@ extension AppCore {
     /// SwiftUI view body, rebuilt whenever SwiftUI invalidates it — the app does not
     /// choose when, and it is not tied to the user opening the menu — so a write
     /// here would be domain mutation driven by rendering.
-    ///
-    /// `style` and `suppressionEnabled` come IN from the view: both are persisted
-    /// preferences, and only an OBSERVED read (@AppStorage) rebuilds the menu when
-    /// Settings changes them — read here, the block would keep asserting the old
-    /// state until something unrelated invalidated it.
-    func menuStatus(style: Style, suppressionEnabled: Bool) -> MenuStatus {
-        let loginStatus = loginItem.status
-        let chain = mediaKeyChainNotice()
-        return MenuStatus(
-            // What the displays DRAW, not only what the picker declared: on a Mac
-            // with no slit the shipped default declares Notch while every panel
-            // draws Card, and a lone "Style: Notch" beside a Card-shaped HUD is the
-            // contradiction Settings names out loud too (`Style.fallsBackToCard`).
-            fallsBackToCard: Style.fallsBackToCard(
-                declared: style, rendersNotch: rendersAnywhere(.notch), rendersCard: rendersAnywhere(.card)
-            ),
+    func menuStatus() -> MenuStatus {
+        MenuStatus(
             accessibilityGranted: permissionMonitor.isGranted,
-            suppressionEnabled: suppressionEnabled,
-            // The wish is not the fact: with no permission, or no suppressor in the
-            // graph (demo sources), the preference persists and nothing engages —
-            // the same gate every switch for the feature disables itself on.
-            suppressionAvailable: suppressionAvailable,
             suspendedDomains: osdSuppressionMonitor.longSuspendedDomains,
-            chainNotice: chain,
-            // The chain reading is passed IN rather than taken again: one build of
-            // this menu owes exactly one CGGetEventTapList.
-            brightnessTarget: Self.brightnessKeyTargetNotice(
-                chain: chain,
-                keysAreCaptured: permissionMonitor.isGranted,
-                census: ScreenTranslation.activeDisplayCensus
-            ),
+            chainNotice: mediaKeyChainNotice(),
             nowPlayingActive: nowPlayingMonitor.isActive,
             mediaCommandsAvailable: coordinator.commandsAvailable,
             loginOutcome: Self.loginItemOutcome(
                 preferences: preferences,
-                status: loginStatus,
+                status: loginItem.status,
                 currentBuild: Self.currentBuild
             )
         )
-    }
-
-    /// Which display Crema's screen brightness lands on. Standalone and static so a
-    /// test pins the whole rule without booting the graph; the census is injected so
-    /// every arrangement is a test case instead of a hardware trip.
-    ///
-    /// Three reasons to say nothing, and only two of them are contention.
-    /// `.drawingFromBetterDisplay` is the load-bearing one and is NOT about
-    /// position: it means the neighbour is reporting, and then the HUD slider really
-    /// does write an external display through the neighbour's channel — the sentence
-    /// would be FALSE, not merely unhelpful, so narrowing this guard to the two
-    /// "someone is ahead" cases ships a lie. An app ahead of us may swallow the key
-    /// before Crema ever sees it, and naming a target under the warning printed
-    /// right above would contradict it. Without the Accessibility permission there
-    /// is no tap at all, and that warning is the only true thing to say about the
-    /// keys. The arrangement this costs is a neighbour reporting without being
-    /// ahead: the keys are ours and we stay quiet — the same asymmetry the chain
-    /// lines already accept, where a lost line costs a diagnostic and a false one
-    /// misinforms (docs/DECISIONS.md: media-key-chain-contention).
-    ///
-    /// The census is consulted only after the gate, so a silenced menu asks the
-    /// system nothing.
-    ///
-    /// A lone built-in panel says nothing: naming the target only informs where
-    /// there is another screen the user could have been looking at. "No built-in
-    /// panel in use" answers for both clamshell and a Mac that never had one — the
-    /// brightness write degrades to false in both, because `DisplayServicesBridge`
-    /// refuses to reach for whatever display happens to be main.
-    static func brightnessKeyTargetNotice(
-        chain: MediaKeyChainNotice,
-        keysAreCaptured: Bool,
-        census: () -> (hasBuiltIn: Bool, count: Int)
-    ) -> BrightnessKeyTargetNotice {
-        guard keysAreCaptured, chain == .quiet else { return .quiet }
-        let displays = census()
-        guard displays.hasBuiltIn else { return .noBuiltInDisplay }
-        return displays.count > 1 ? .builtInAmongOthers : .quiet
     }
 }
 

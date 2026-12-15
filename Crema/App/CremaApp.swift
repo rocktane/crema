@@ -6,6 +6,7 @@ import SwiftUI
 struct CremaApp: App {
     @NSApplicationDelegateAdaptor(CremaAppDelegate.self) private var lifecycle
     @State private var core = AppCore()
+    @AppStorage(Preferences.showsMenuBarIconKey) private var showsMenuBarIcon = Preferences.defaultShowsMenuBarIcon
     #if !DEBUG
     // Constructed only in Release: the updater must never exist in dev builds,
     // so the whole property (and its SPUStandardUpdaterController) is compiled out.
@@ -20,10 +21,11 @@ struct CremaApp: App {
         // the PNGs by hand.
         MenuBarExtra(
             String(localized: "app.menubar.title", defaultValue: "Crema"),
-            image: "MenuBarIcon"
+            image: "MenuBarIcon",
+            isInserted: $showsMenuBarIcon
         ) {
-            // Everything the menu SAYS — the switch and the style submenu with their
-            // facts, the warnings, the media — is sections decided in one pure place
+            // Everything the menu SAYS — the warnings, the media — is sections
+            // decided in one pure place
             // (MenuStatus) and rendered by CremaMenu, so which lines exist, in what
             // order and behind which gate is pinned by tests instead of resting on
             // the shape of this closure. The app's own actions are what remains
@@ -46,11 +48,6 @@ struct CremaApp: App {
             // app's name.
             Section {
                 SettingsMenuButton(core: core)
-                // The tour's way back, where Settings is: the HIG asks that a tour
-                // a person skipped or finished stay easy to find (Onboarding).
-                Button(String(localized: "menu.welcomeTour", defaultValue: "Welcome Tour…")) {
-                    core.showWelcomeTour()
-                }
                 #if !DEBUG
                 // Release-only: in Debug the item does not exist, matching a build
                 // that never constructs the updater nor contacts the feed.

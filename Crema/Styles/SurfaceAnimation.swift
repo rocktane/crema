@@ -22,7 +22,7 @@ enum SurfaceAnimation {
     // 217 ms against the 0.45 it replaced, measured with the hover exit timing of
     // that day (docs/DECISIONS.md: hover-follows-the-eye); no probe is kept in the
     // tree. Invalidating signal: a change to the hover exit timing
-    // (`hoverExitRelinger`, the exit margins), or a close that reads late against
+    // (`Coordinator.defaultHoverExitLinger`, the exit margins), or a close that reads late against
     // the pointer on hardware. Damping stays 1.0 — no overshoot against the menu bar.
     private static let closeResponse: Double = 0.35
     static let closeDamping: Double = 1.0
@@ -37,6 +37,17 @@ enum SurfaceAnimation {
     /// single-frame pop, the thing the preference exists to avoid.
     static let open: Animation = .spring(response: openResponse, dampingFraction: openDamping)
     static let close: Animation = .spring(response: closeResponse, dampingFraction: closeDamping)
+
+    /// The notch's opening: it grows out of the slit rather than fading in, so
+    /// the open carries a little more bounce than the floating skins' — the
+    /// surface springs out of the hardware and settles. Its overshoot, about 4%
+    /// of the travel, stays inside `overshootHeadroom` for the expanded drop.
+    static let notchOpen: Animation = .spring(response: 0.42, dampingFraction: 0.72)
+    /// Closing uses a single curve to avoid a spring tail over the menu bar.
+    static let notchClose: Animation = .easeOut(duration: 0.22)
+    /// The closed notch leaning toward the pointer (and back): short and
+    /// springy, the cue that it is about to open.
+    static let notchPeek: Animation = .spring(response: 0.3, dampingFraction: 0.6)
 
     /// Provenance-aware animation for the surface's GEOMETRY (frame + corner
     /// radius) — never its opacity. The motion contract: transitions between two

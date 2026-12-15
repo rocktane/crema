@@ -21,10 +21,10 @@ enum SurfaceClickThrough {
     /// centered, pinned to the style's `anchor` edge of the fixed window. Used
     /// with the rendered size the view reports — the rule frame can't know a
     /// width-hugging or view-only-shortened surface.
-    static func surfaceRect(size: CGSize, window: CGRect, anchor: SurfaceVerticalAnchor) -> CGRect {
+    static func surfaceRect(size: CGSize, window: CGRect, anchor: SurfaceVerticalAnchor, topInset: CGFloat = 0) -> CGRect {
         CGRect(
             x: window.midX - size.width / 2,
-            y: anchor == .top ? window.maxY - size.height : window.minY,
+            y: anchor == .top ? window.maxY - topInset - size.height : window.minY,
             width: size.width,
             height: size.height
         )

@@ -144,7 +144,8 @@ struct CardHUDPanelTests {
 
         NSPanelPresentationPanel.forwardHover(true, byMovement: true, from: .cardHUD(.bottomRight), to: base.coordinator)
         #expect(base.clock.pendingSleeps == 0)   // the HUD is held
-        #expect(base.coordinator.layers.nowPlaying?.expanded == false)
+        // The HUD's panel expands nothing: the card stays as its own exit left it.
+        #expect(base.coordinator.layers.nowPlaying?.expanded == true)
     }
 
     @Test func theMonitorsCauseReachesTheCoordinator() async {

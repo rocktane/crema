@@ -264,6 +264,95 @@ struct Preferences {
         nonmutating set { defaults.set(newValue, forKey: Self.showsPlaybackControlsKey) }
     }
 
+    // MARK: - Personal additions
+
+    static let playerClickKey = "playerClickAction"
+    static let notchArtworkSizeKey = "notchArtworkSize"
+    static let cardArtworkSizeKey = "cardArtworkSize"
+
+    /// Whether the players draw the waveform glyph. Read by the glyph itself.
+    static let showsWaveformKey = "showsWaveform"
+    static let defaultShowsWaveform = true
+
+    /// Whether the Card (player and HUD) casts a drop shadow, so a light surface
+    /// stays legible over a light page. Read by the Card surface itself.
+    static let cardShadowKey = "cardShadow"
+    static let defaultCardShadow = true
+
+    /// Whether the app shows its icon in the menu bar. Off, reopening the app
+    /// (Finder, Spotlight) opens Settings, where the icon can be turned back on.
+    static let showsMenuBarIconKey = "showsMenuBarIcon"
+    static let defaultShowsMenuBarIcon = true
+
+    /// Whether the notch, closed, widens around the slit while music plays to
+    /// show the cover on its left and the waveform on its right. Read by the
+    /// notch view itself and by the frame pass, which widens the invoke zone.
+    static let showsLiveActivityKey = "showsLiveActivity"
+    static let defaultShowsLiveActivity = false
+    var showsLiveActivity: Bool {
+        get { defaults.object(forKey: Self.showsLiveActivityKey) as? Bool ?? Self.defaultShowsLiveActivity }
+        nonmutating set { defaults.set(newValue, forKey: Self.showsLiveActivityKey) }
+    }
+
+    /// How long the player stays on screen once the pointer has left it, in
+    /// seconds, before it tucks away.
+    static let hoverExitLingerKey = "hoverExitLinger"
+    static let defaultHoverExitLinger = Coordinator.defaultHoverExitLinger
+    static let hoverExitLingerChoices: [Double] = [0, 0.5, 1, 1.5, 2, 3, 5]
+    var hoverExitLinger: Double {
+        get { defaults.object(forKey: Self.hoverExitLingerKey) as? Double ?? Self.defaultHoverExitLinger }
+        nonmutating set { defaults.set(newValue, forKey: Self.hoverExitLingerKey) }
+    }
+
+    /// How long a notification (the player a media event raises) stays on
+    /// screen, in seconds.
+    static let notificationDurationKey = "notificationDuration"
+    static let defaultNotificationDuration = Coordinator.defaultNowPlayingLinger
+    static let notificationDurationChoices: [Double] = [1.5, 2, 3, 5, 8, 10]
+    var notificationDuration: Double {
+        get { defaults.object(forKey: Self.notificationDurationKey) as? Double ?? Self.defaultNotificationDuration }
+        nonmutating set { defaults.set(newValue, forKey: Self.notificationDurationKey) }
+    }
+
+    /// How many steps a screen-brightness key takes across the whole range while
+    /// Crema applies it: 16 is the system's own count, more is finer.
+    static let screenBrightnessStepsKey = "screenBrightnessSteps"
+    static let defaultScreenBrightnessSteps = MediaKeyStepper.nativeSteps
+    static let screenBrightnessStepsChoices = [16, 32, 64]
+    var screenBrightnessSteps: Int {
+        get { defaults.object(forKey: Self.screenBrightnessStepsKey) as? Int ?? Self.defaultScreenBrightnessSteps }
+        nonmutating set { defaults.set(newValue, forKey: Self.screenBrightnessStepsKey) }
+    }
+
+    /// Whether notifications (the HUD and the appearances media events raise)
+    /// use the display's own style. Off, they use `alertStyle` and the display's
+    /// style keeps only the player a click on the notch opens.
+    static let alertsFollowStyleKey = "alertsFollowStyle"
+    static let defaultAlertsFollowStyle = true
+
+    /// The style notifications use when they do not follow the display's.
+    static let alertStyleKey = "alertStyle"
+    static let defaultAlertStyle = Style.card
+
+    var alertsFollowStyle: Bool {
+        get { defaults.object(forKey: Self.alertsFollowStyleKey) as? Bool ?? Self.defaultAlertsFollowStyle }
+        nonmutating set { defaults.set(newValue, forKey: Self.alertsFollowStyleKey) }
+    }
+
+    var alertStyle: Style {
+        get { defaults.string(forKey: Self.alertStyleKey).flatMap(Style.init(rawValue:)) ?? Self.defaultAlertStyle }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: Self.alertStyleKey) }
+    }
+
+    /// The style a display's notifications are drawn in, given the style the
+    /// display renders. Only the notch opens on demand (a click on its slit), so
+    /// only a display rendering it hands its notifications to another style: any
+    /// other split would leave the player with no way to open.
+    func renderedAlertStyle(playerStyle: Style, on geometry: ScreenGeometry) -> Style {
+        guard !alertsFollowStyle, playerStyle == .notch else { return playerStyle }
+        return alertStyle.resolved(on: geometry)
+    }
+
     // MARK: - System-HUD indicator appearance
 
     /// The HUD level-indicator appearance, scoped to the Card style. Persisted

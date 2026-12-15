@@ -12,9 +12,9 @@ extension View {
     /// glass and keep `vibrantSurface`, dark under both (docs/DECISIONS.md:
     /// the-card-is-glass, where the measurements are).
     @ViewBuilder
-    func cardSurface(in shape: some InsettableShape, carriesText: Bool) -> some View {
+    func cardSurface(in shape: some InsettableShape, carriesText: Bool, drawsRim: Bool = true) -> some View {
         if #available(macOS 26, *) {
-            modifier(GlassCardSurface(shape: shape, carriesText: carriesText))
+            modifier(GlassCardSurface(shape: shape, carriesText: carriesText, drawsRim: drawsRim))
         } else {
             vibrantSurface(in: shape)
         }
@@ -25,6 +25,9 @@ extension View {
 private struct GlassCardSurface<S: InsettableShape>: ViewModifier {
     let shape: S
     let carriesText: Bool
+    /// Off where the surface casts the drop shadow instead (the HUD, as iOS
+    /// draws it): the light rim reads there as a white line around it.
+    let drawsRim: Bool
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
@@ -55,7 +58,20 @@ private struct GlassCardSurface<S: InsettableShape>: ViewModifier {
                         shape.strokeBorder(SurfaceChrome.glassRimGradient(rim[index]), lineWidth: rim[index].width)
                     }
                 }
+                .opacity(drawsRim ? 1 : 0)
             }
+    }
+}
+
+private struct SurfaceTopInsetKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
+extension EnvironmentValues {
+    /// Air the panel keeps above the surface for its shadow (`PanelSurface.surfaceTopInset`).
+    var surfaceTopInset: CGFloat {
+        get { self[SurfaceTopInsetKey.self] }
+        set { self[SurfaceTopInsetKey.self] = newValue }
     }
 }
 

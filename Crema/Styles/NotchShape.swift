@@ -1,14 +1,17 @@
 import SwiftUI
 
-/// The notch surface outline: a rounded rectangle whose bottom corners flare
-/// more than its top (the signature "liquid dripping
-/// from the hardware" look; the top meets the bezel, the base rounds off).
-/// Radii are clamped so they never exceed the rect.
+/// The notch surface outline. The top corners curve OUTWARD: the top edge spans
+/// the whole rect and each side bends down into the body `topRadius` in, so the
+/// surface reads as the menu bar's black edge flowing into the cutout rather than
+/// a box laid over it. The base rounds off with `bottomRadius`, wider than the
+/// top, the "liquid dripping from the hardware" look. The body is therefore
+/// `topRadius` narrower than the rect on each side; content keeps clear of it
+/// (`NotchView.contentInset`). Radii are clamped so they never exceed the rect.
 struct NotchShape: Shape {
     var topRadius: CGFloat
     var bottomRadius: CGFloat
 
-    /// Interpolate the radii when the surface morphs between compact and expanded.
+    /// Interpolate the radii when the surface morphs between its layouts.
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(topRadius, bottomRadius) }
         set {
@@ -18,30 +21,32 @@ struct NotchShape: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        let limit = min(rect.width, rect.height) / 2
-        let top = min(max(0, topRadius), limit)
-        let bottom = min(max(0, bottomRadius), limit)
+        let top = min(max(0, topRadius), rect.width / 4, rect.height / 2)
+        let bodyWidth = rect.width - 2 * top
+        let bottom = min(max(0, bottomRadius), bodyWidth / 2, rect.height - top)
+        let left = rect.minX + top
+        let right = rect.maxX - top
 
         var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY + top))
-        path.addArc(
-            center: CGPoint(x: rect.minX + top, y: rect.minY + top),
-            radius: top, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addQuadCurve(
+            to: CGPoint(x: left, y: rect.minY + top),
+            control: CGPoint(x: left, y: rect.minY)
         )
-        path.addLine(to: CGPoint(x: rect.maxX - top, y: rect.minY))
-        path.addArc(
-            center: CGPoint(x: rect.maxX - top, y: rect.minY + top),
-            radius: top, startAngle: .degrees(270), endAngle: .degrees(0), clockwise: false
+        path.addLine(to: CGPoint(x: left, y: rect.maxY - bottom))
+        path.addQuadCurve(
+            to: CGPoint(x: left + bottom, y: rect.maxY),
+            control: CGPoint(x: left, y: rect.maxY)
         )
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - bottom))
-        path.addArc(
-            center: CGPoint(x: rect.maxX - bottom, y: rect.maxY - bottom),
-            radius: bottom, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false
+        path.addLine(to: CGPoint(x: right - bottom, y: rect.maxY))
+        path.addQuadCurve(
+            to: CGPoint(x: right, y: rect.maxY - bottom),
+            control: CGPoint(x: right, y: rect.maxY)
         )
-        path.addLine(to: CGPoint(x: rect.minX + bottom, y: rect.maxY))
-        path.addArc(
-            center: CGPoint(x: rect.minX + bottom, y: rect.maxY - bottom),
-            radius: bottom, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false
+        path.addLine(to: CGPoint(x: right, y: rect.minY + top))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.maxX, y: rect.minY),
+            control: CGPoint(x: right, y: rect.minY)
         )
         path.closeSubpath()
         return path

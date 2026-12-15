@@ -90,11 +90,16 @@ struct ClassicView: View, SurfaceStyleBody {
             case .empty:
                 Color.clear
             case .nowPlayingCompact(let track):
-                compactContent(track).transition(.opacity)
+                compactContent(track).allowsHitTesting(false).transition(.opacity)
             case .nowPlayingExpanded(let track):
                 expandedContent(track).transition(.opacity)
             case .hud(let hud):
                 hudContent(hud).transition(.opacity)
+            }
+        }
+        .background {
+            if layoutKind == .compact || layoutKind == .expanded {
+                PlayerClickBackground(coordinator: coordinator)
             }
         }
         .artworkImage(from: coverArtwork)
@@ -156,7 +161,9 @@ struct ClassicView: View, SurfaceStyleBody {
                 side: ClassicMetrics.expandedArtworkSide,
                 cornerRadius: ClassicMetrics.expandedArtworkRadius
             )
+            .allowsHitTesting(false)
             TrackTextStack(title: track.title, artist: track.artist, alignment: .center, scrolls: true)
+                .allowsHitTesting(false)
                 .frame(height: ClassicMetrics.textStackHeight)
             scrubber
                 .frame(height: ClassicMetrics.scrubberRowHeight)
@@ -179,9 +186,6 @@ struct ClassicView: View, SurfaceStyleBody {
     }
 
     private var scrubber: some View {
-        // Both times, like the card: only the notch band is narrow enough that the
-        // trailing label would eat its drag range (see ScrubberRow). This block is
-        // 230 pt wide and shows the reference layout in full.
         LiveScrubberRow(
             coordinator: coordinator,
             enabled: controlsEnabled,

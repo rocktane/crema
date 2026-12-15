@@ -17,6 +17,7 @@ final class RecordingOSDSuppressor: NativeOSDSuppressor {
     private(set) var longSuspendedDomains: Set<OSDSuppressionDomain> = []
     var onSuspensionStateChange: (@MainActor () -> Void)?
     private(set) var retryCount = 0
+    var screenBrightnessSteps = MediaKeyStepper.nativeSteps
 
     func setEngaged(_ engaged: Bool) {
         // Mirror the real suppressor: a redundant flip is a no-op.

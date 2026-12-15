@@ -46,9 +46,11 @@ struct SparkleUpdaterTests {
     /// The consent defaults stay untouched: Sparkle owns the automatic-check
     /// prompt (asked on the second launch) and install requires a user click, so
     /// we ship neither key in the partial plist.
+    /// Personal fork: automatic checks are baked off, so an upstream release
+    /// never replaces this build.
     @Test func consentDefaultsAreNotBaked() {
-        #expect(Bundle.main.object(forInfoDictionaryKey: "SUEnableAutomaticChecks") == nil)
-        #expect(Bundle.main.object(forInfoDictionaryKey: "SUAutomaticallyUpdate") == nil)
+        #expect(Bundle.main.object(forInfoDictionaryKey: "SUEnableAutomaticChecks") as? Bool == false)
+        #expect(Bundle.main.object(forInfoDictionaryKey: "SUAutomaticallyUpdate") as? Bool == false)
     }
 
     /// The generated keys the merge must preserve — a botched merge that replaced

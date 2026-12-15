@@ -100,11 +100,14 @@ struct ScrubberTrackTests {
 
     // MARK: - The look both bars now share
 
-    @Test func theBarIsWhiteRatherThanTintedByTheCover() {
-        // The decision the scrubber never adopted (docs/DECISIONS.md:
-        // hud-capsule-track): the fill is a control, and a control reads white.
-        // The cover's tone still reaches the surface around it, never the bar.
-        #expect(CapsuleTrack.fillColor == Color.white)
+    @MainActor
+    @Test func onlyPlaybackTakesTheCoverTone() {
+        let tone = ArtworkAccent.Tone(hue: 0.6, saturation: 0.7, rawBrightness: 0.65)
+        for contrast in [ColorSchemeContrast.standard, .increased] {
+            #expect(ScrubberRow.fillColor(accent: tone, contrast: contrast) == tone.color(contrast: contrast))
+            #expect(ScrubberRow.fillColor(accent: nil, contrast: contrast) == Color.white)
+        }
+        #expect(CapsuleTrack(value: 0.5, showsKnob: false).tint == Color.white)
     }
 
     @Test func thereIsNoKnobUntilThePointerIsOnTheBar() {

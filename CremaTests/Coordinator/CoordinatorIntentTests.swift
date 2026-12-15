@@ -5,7 +5,7 @@ import Testing
 @MainActor
 struct CoordinatorIntentTests {
 
-    @Test func hoverExpandsAndCollapsesNowPlaying() async {
+    @Test func hoverExpandsNowPlayingAndLeavingKeepsItForTheExitLinger() async {
         let h = CoordinatorHarness()
         let track = CoordinatorHarness.playingTrack()
         h.nowPlayingSource.emit(track)
@@ -15,7 +15,10 @@ struct CoordinatorIntentTests {
         #expect(h.coordinator.state == .nowPlaying(track, expanded: true))
 
         h.coordinator.hover(false, on: .both)
-        #expect(h.coordinator.state == .nowPlaying(track, expanded: false))
+        #expect(h.coordinator.state == .nowPlaying(track, expanded: true))
+        await h.clock.waitForSleep(delay: Coordinator.defaultHoverExitLinger)
+        h.clock.advance(delay: Coordinator.defaultHoverExitLinger)
+        #expect(await eventually { h.coordinator.state == .hidden })
     }
 
     @Test func hoverBeforeMediaLeavesNoResidueAndTheNextTrackAppearsCompact() async {

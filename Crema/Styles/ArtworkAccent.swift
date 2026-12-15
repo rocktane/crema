@@ -1,13 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Accent tone derived from the album cover — the Apple restraint model: one
-/// contained tone on a single highlight element, the waveform bars, and
-/// everything else neutral. The scrubber is deliberately NOT a consumer: the bar
-/// is a control, and a control reads white (docs/DECISIONS.md:
-/// hud-capsule-track). Extraction is pure over downsampled pixels so the picking
-/// policy is unit-testable; nil means "no usable tone" and the one consumer falls
-/// back to its neutral style.
+/// Shared by the waveform and playback progress. A missing or monochrome
+/// cover leaves both elements in their neutral styles.
 enum ArtworkAccent {
     /// The picked tone: hue and saturation already clamped; brightness is kept
     /// raw and resolved into the single display band. One band suffices because
@@ -251,8 +246,8 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Derives the accent from the artwork bytes and injects it for the one
-    /// component that tints with it below (`WaveformGlyph`). Applied above
+    /// Derives the accent from the artwork bytes and injects it for the
+    /// waveform and scrubber. Applied above
     /// the crossfading branches (one instance per skin view), so the state
     /// survives compact↔expanded and extraction truly runs once per cover —
     /// keyed on the bytes, which position ticks never change — and off the

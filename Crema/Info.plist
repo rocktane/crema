@@ -4,6 +4,12 @@
 <dict>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Crema asks your music app what is playing, as a backup for when it cannot read the system's Now Playing information.</string>
+	<!-- Personal fork: never check the upstream feed on its own, or an update
+	     would replace this build with the official one. -->
+	<key>SUEnableAutomaticChecks</key>
+	<false/>
+	<key>SUAutomaticallyUpdate</key>
+	<false/>
 	<key>SUFeedURL</key>
 	<string>https://colatte.github.io/crema/appcast.xml</string>
 	<key>SUPublicEDKey</key>

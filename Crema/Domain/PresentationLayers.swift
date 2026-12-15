@@ -9,6 +9,10 @@ struct PresentationLayers: Equatable, Sendable {
     struct Appearance: Equatable, Sendable {
         var track: NowPlaying
         var expanded: Bool
+        /// Opened by a click on the notch rather than surfaced by a media event.
+        /// Only split notifications read it: its notch draws the invoked appearance,
+        /// its card the reactive one.
+        var invoked = false
     }
 
     /// Which layers a surface draws, named by whoever reports an event from it.
@@ -17,9 +21,24 @@ struct PresentationLayers: Equatable, Sendable {
         case both
         case nowPlaying
         case hud
+        /// Split notifications, the player skin: the invoked appearance alone.
+        case invokedNowPlaying
+        /// Split notifications, their skin: the HUD over the reactive appearance.
+        case reactiveBoth
+        /// Split notifications on the Card with its HUD on a panel of its own: the reactive appearance alone.
+        case reactiveNowPlaying
 
         var drawsNowPlaying: Bool { self != .hud }
-        var drawsHUD: Bool { self != .nowPlaying }
+        var drawsHUD: Bool { self == .both || self == .hud || self == .reactiveBoth }
+
+        /// Whether this surface draws `appearance`, by its provenance.
+        func shows(_ appearance: Appearance) -> Bool {
+            switch self {
+            case .invokedNowPlaying: appearance.invoked
+            case .reactiveBoth, .reactiveNowPlaying: !appearance.invoked
+            case .both, .nowPlaying, .hud: true
+            }
+        }
     }
 
     var nowPlaying: Appearance?
@@ -36,7 +55,7 @@ struct PresentationLayers: Equatable, Sendable {
     /// hud-belongs-to-its-display).
     func state(on surface: Surface, showsHUD: Bool = true) -> PresentationState {
         if surface.drawsHUD, showsHUD, let hud { return .hud(hud) }
-        if surface.drawsNowPlaying, let nowPlaying {
+        if surface.drawsNowPlaying, let nowPlaying, surface.shows(nowPlaying) {
             return .nowPlaying(nowPlaying.track, expanded: nowPlaying.expanded)
         }
         return .hidden

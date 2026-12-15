@@ -13,6 +13,15 @@ enum PanelSurface: Hashable, Sendable {
     case cardNowPlaying
     /// The Card's HUD alone, at a placement off the card's spot.
     case cardHUD(HUDPlacement)
+    /// Notifications in another style: this skin drawing only the player a
+    /// click opened on it.
+    case invoked(Style)
+    /// Notifications in another style: that style drawing the HUD and the
+    /// appearances media events raise.
+    case reactive(Style)
+    /// Notifications on the Card with its HUD placed off the card's spot: the
+    /// reactive card alone.
+    case cardReactiveNowPlaying
 
     /// The panels a display rendering `style` gets. Only the Card's HUD moves, and
     /// on the card's own spot the card morphs into it on one panel.
@@ -21,11 +30,21 @@ enum PanelSurface: Hashable, Sendable {
         return [.cardNowPlaying, .cardHUD(hudPlacement)]
     }
 
+    /// The panels a display gets when its notifications use `alertStyle` and its
+    /// own `style` keeps the player a click opens.
+    static func surfaces(for style: Style, alertStyle: Style, hudPlacement: HUDPlacement) -> [Self] {
+        guard alertStyle != style else { return surfaces(for: style, hudPlacement: hudPlacement) }
+        if alertStyle == .card, hudPlacement != HUDPlacement.cardsOwnSpot {
+            return [.invoked(style), .cardReactiveNowPlaying, .cardHUD(hudPlacement)]
+        }
+        return [.invoked(style), .reactive(alertStyle)]
+    }
+
     /// The skin this panel belongs to.
     var style: Style {
         switch self {
-        case .skin(let style): style
-        case .cardNowPlaying, .cardHUD: .card
+        case .skin(let style), .invoked(let style), .reactive(let style): style
+        case .cardNowPlaying, .cardHUD, .cardReactiveNowPlaying: .card
         }
     }
 
@@ -35,6 +54,9 @@ enum PanelSurface: Hashable, Sendable {
         case .skin: .both
         case .cardNowPlaying: .nowPlaying
         case .cardHUD: .hud
+        case .invoked: .invokedNowPlaying
+        case .reactive: .reactiveBoth
+        case .cardReactiveNowPlaying: .reactiveNowPlaying
         }
     }
 
@@ -53,50 +75,64 @@ enum PanelSurface: Hashable, Sendable {
     /// The direction this panel's HUD bar runs.
     var hudAxis: Axis {
         switch self {
-        case .skin, .cardNowPlaying: .horizontal
+        case .skin, .cardNowPlaying, .invoked, .reactive, .cardReactiveNowPlaying: .horizontal
         case .cardHUD(let placement): placement.axis
         }
     }
 
     func frame(for state: PresentationState, on geometry: ScreenGeometry) -> CGRect {
         switch self {
-        case .skin, .cardNowPlaying: style.frame(for: state, on: geometry)
+        case .skin, .cardNowPlaying, .invoked, .reactive, .cardReactiveNowPlaying: style.frame(for: state, on: geometry)
         case .cardHUD(let placement): CardHUDStyle(placement: placement).frame(for: state, on: geometry)
         }
     }
 
     func windowFrame(on geometry: ScreenGeometry) -> CGRect {
-        switch self {
-        case .skin, .cardNowPlaying: style.windowFrame(on: geometry)
+        var frame = switch self {
+        case .skin, .cardNowPlaying, .invoked, .reactive, .cardReactiveNowPlaying: style.windowFrame(on: geometry)
         case .cardHUD(let placement): CardHUDStyle(placement: placement).windowFrame(on: geometry)
         }
+        // Room above a floating surface for its shadow; the view pads by the same.
+        frame.size.height += surfaceTopInset
+        return frame
+    }
+
+    /// Air between the window's top edge and the surface, so the Card's shadow
+    /// is not cut there. The notch and the classic block keep none.
+    var surfaceTopInset: CGFloat {
+        style == .card && surfaceVerticalAnchor == .top ? CardMetrics.shadowRoom : 0
     }
 
     func hoverRegions(on geometry: ScreenGeometry) -> SurfaceHoverRegions? {
         switch self {
-        case .skin, .cardNowPlaying: style.hoverRegions(on: geometry)
+        case .skin, .cardNowPlaying, .invoked, .reactive, .cardReactiveNowPlaying: style.hoverRegions(on: geometry)
         case .cardHUD(let placement): CardHUDStyle(placement: placement).hoverRegions(on: geometry)
         }
     }
 
     func stateSizes(on geometry: ScreenGeometry) -> SurfaceStateSizes? {
         switch self {
-        case .skin, .cardNowPlaying: style.stateSizes(on: geometry)
+        case .skin, .cardNowPlaying, .invoked, .reactive, .cardReactiveNowPlaying: style.stateSizes(on: geometry)
         case .cardHUD(let placement): CardHUDStyle(placement: placement).stateSizes(on: geometry)
         }
     }
 
     /// Nil on the HUD's own panel: a click there has no appearance to invoke.
-    func invokeZone(on geometry: ScreenGeometry) -> CGRect? {
+    /// `liveActivity` widens the notch's zone to the live activity it draws.
+    func invokeZone(on geometry: ScreenGeometry, liveActivity: Bool = false) -> CGRect? {
         switch self {
-        case .skin, .cardNowPlaying: style.invokeZone(on: geometry)
-        case .cardHUD: nil
+        case .skin, .cardNowPlaying, .invoked, .reactive, .cardReactiveNowPlaying:
+            if style == .notch {
+                return NotchStyle().invokeZone(on: geometry, liveActivity: liveActivity)
+            }
+            return style.invokeZone(on: geometry)
+        case .cardHUD: return nil
         }
     }
 
     var hoverExitMargins: SurfaceHoverRegions.Margins {
         switch self {
-        case .skin, .cardNowPlaying: style.hoverExitMargins
+        case .skin, .cardNowPlaying, .invoked, .reactive, .cardReactiveNowPlaying: style.hoverExitMargins
         case .cardHUD(let placement): CardHUDStyle(placement: placement).hoverExitMargins
         }
     }
@@ -104,13 +140,19 @@ enum PanelSurface: Hashable, Sendable {
     /// The skin's: the Card's HUD hangs from the top of its own window too, and
     /// commits its hover at once like the card.
     var surfaceVerticalAnchor: SurfaceVerticalAnchor { style.surfaceVerticalAnchor }
-    var hoverCommit: Style.HoverCommit { style.hoverCommit }
+    /// A skin drawing only the invoked player commits at once: it never draws
+    /// the HUD, so the debounced path, which speaks for a surface drawing both,
+    /// is not its own.
+    var hoverCommit: Style.HoverCommit {
+        if case .invoked = self { return .immediate }
+        return style.hoverCommit
+    }
 
     /// The skin's own view, reading the layers `displayPolicy` names.
     @MainActor @ViewBuilder
     func makeView(coordinator: Coordinator, displayPolicy: SurfaceDisplayPolicy) -> some View {
         switch self {
-        case .skin, .cardNowPlaying:
+        case .skin, .cardNowPlaying, .invoked, .reactive, .cardReactiveNowPlaying:
             style.makeView(coordinator: coordinator, displayPolicy: displayPolicy)
         case .cardHUD(let placement):
             CardHUDStyle(placement: placement).makeView(coordinator: coordinator, displayPolicy: displayPolicy)

@@ -41,16 +41,16 @@ struct CoordinatorPointerSignalTests {
 
     @Test func hoverExitBuysTheShortRelingerNotAFullOne() async {
         // Calibration in test: a graze must not re-arm the full 3 s linger
-        // — the exit buys hoverExitRelinger (1.5 s) before the tuck.
+        // — the exit buys defaultHoverExitLinger (1.5 s) before the tuck.
         let h = CoordinatorHarness()
         h.nowPlayingSource.emit(CoordinatorHarness.playingTrack())
         #expect(await eventually { h.coordinator.state != .hidden })
 
         h.coordinator.hover(true, on: .both)
         h.coordinator.hover(false, on: .both)
-        await h.clock.waitForSleep(delay: Coordinator.hoverExitRelinger)
-        #expect(h.clock.delays.last == Coordinator.hoverExitRelinger)
-        h.clock.advance(delay: Coordinator.hoverExitRelinger)
+        await h.clock.waitForSleep(delay: Coordinator.defaultHoverExitLinger)
+        #expect(h.clock.delays.last == Coordinator.defaultHoverExitLinger)
+        h.clock.advance(delay: Coordinator.defaultHoverExitLinger)
         #expect(await eventually { h.coordinator.state == .hidden })
     }
 

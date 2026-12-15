@@ -187,7 +187,8 @@ struct CoordinatorPresentationLayersTests {
         h.coordinator.hover(false, on: .nowPlaying)
 
         #expect(h.coordinator.pointerInside)
-        #expect(h.coordinator.layers.nowPlaying == .init(track: track, expanded: false))
+        // Leaving keeps the appearance as the hover left it, expanded.
+        #expect(h.coordinator.layers.nowPlaying == .init(track: track, expanded: true))
         #expect(await !aTimerParks(h))   // the HUD is held
     }
 

@@ -89,7 +89,7 @@ struct StyleTests {
         // leak into these. The two radii are separate knobs on purpose — the
         // short HUD would read as a capsule at the now-playing radius.
         #expect(CardMetrics.compact == CGSize(width: 280, height: 64))
-        #expect(CardMetrics.expanded == CGSize(width: 280, height: 128))
+        #expect(CardMetrics.expanded == CGSize(width: 280, height: 141))
         #expect(CardMetrics.compactMinWidth == 180)
         #expect(CardMetrics.compactMaxWidth == 250)
         #expect(CardMetrics.expandedMinWidth == 240)

@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import SwiftUI
 import Testing
 @testable import Crema
@@ -36,6 +37,43 @@ struct PanelSurfaceTests {
         }
     }
 
+    @Test func notificationsSetApartSplitTheDisplay() {
+        for style in Style.allCases {
+            for placement in HUDPlacement.allCases {
+                // Following the display's style changes nothing.
+                #expect(
+                    PanelSurface.surfaces(for: style, alertStyle: style, hudPlacement: placement)
+                        == PanelSurface.surfaces(for: style, hudPlacement: placement)
+                )
+            }
+        }
+        #expect(PanelSurface.surfaces(for: .notch, alertStyle: .card, hudPlacement: .topCenter)
+            == [.invoked(.notch), .reactive(.card)])
+        #expect(PanelSurface.surfaces(for: .notch, alertStyle: .classic, hudPlacement: .topRight)
+            == [.invoked(.notch), .reactive(.classic)])
+        for placement in offSpot {
+            #expect(PanelSurface.surfaces(for: .notch, alertStyle: .card, hudPlacement: placement)
+                == [.invoked(.notch), .cardReactiveNowPlaying, .cardHUD(placement)])
+        }
+        #expect(PanelSurface.invoked(.notch).hoverCommit == .immediate)
+        #expect(PanelSurface.reactive(.card).layers == .reactiveBoth)
+    }
+
+    @Test func onlyANotchHandsItsNotificationsToAnotherStyle() throws {
+        let suite = "split-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = Preferences(defaults: defaults)
+        #expect(preferences.renderedAlertStyle(playerStyle: .notch, on: notched) == .notch)
+        preferences.alertsFollowStyle = false
+        #expect(preferences.renderedAlertStyle(playerStyle: .notch, on: notched) == .card)
+        preferences.alertStyle = .classic
+        #expect(preferences.renderedAlertStyle(playerStyle: .notch, on: notched) == .classic)
+        // A card or classic player has no slit to open it: it keeps everything.
+        #expect(preferences.renderedAlertStyle(playerStyle: .card, on: notched) == .card)
+        #expect(preferences.renderedAlertStyle(playerStyle: .classic, on: plain) == .classic)
+    }
+
     @Test func aSplitPanelDrawsOneLayerOfTheCard() {
         for style in Style.allCases {
             #expect(PanelSurface.skin(style).layers == .both)
@@ -62,7 +100,10 @@ struct PanelSurfaceTests {
                 for state in states {
                     #expect(surface.frame(for: state, on: geometry) == surface.style.frame(for: state, on: geometry), "\(surface)")
                 }
-                #expect(surface.windowFrame(on: geometry) == surface.style.windowFrame(on: geometry), "\(surface)")
+                // Only the room kept above the surface for its shadow differs.
+                var skinWindow = surface.style.windowFrame(on: geometry)
+                skinWindow.size.height += surface.surfaceTopInset
+                #expect(surface.windowFrame(on: geometry) == skinWindow, "\(surface)")
                 #expect(surface.hoverRegions(on: geometry) == surface.style.hoverRegions(on: geometry), "\(surface)")
                 #expect(surface.stateSizes(on: geometry) == surface.style.stateSizes(on: geometry), "\(surface)")
                 #expect(surface.invokeZone(on: geometry) == surface.style.invokeZone(on: geometry), "\(surface)")
@@ -100,14 +141,16 @@ struct PanelSurfaceTests {
                 let drawn = try SurfaceClickThrough.surfaceRect(
                     size: #require(surface.stateSizes(on: geometry)).hud,
                     window: window,
-                    anchor: surface.surfaceVerticalAnchor
+                    anchor: surface.surfaceVerticalAnchor,
+                    topInset: surface.surfaceTopInset
                 )
                 #expect(drawn == spot, "\(placement)")
                 // Headroom for the open spring, sideways and down; the top stays pinned.
                 #expect(window.minX == spot.minX - SurfaceAnimation.overshootHeadroom, "\(placement)")
                 #expect(window.maxX == spot.maxX + SurfaceAnimation.overshootHeadroom, "\(placement)")
                 #expect(window.minY == spot.minY - SurfaceAnimation.overshootHeadroom, "\(placement)")
-                #expect(window.maxY == spot.maxY, "\(placement)")
+                // Above the spot, only the room for the shadow.
+                #expect(window.maxY == spot.maxY + surface.surfaceTopInset, "\(placement)")
             }
         }
     }

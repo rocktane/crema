@@ -1,15 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// Everything the menu has to SAY, in the sections it says it in: the switch and
-/// the style submenu with the facts about them written under each, then what needs
+/// Everything the menu has to SAY, in the sections it says it in: what needs
 /// attention, then the media. Which sections exist, in what order, and behind which
 /// gate is decided in one pure place (MenuStatus) rather than in the shape of this
 /// body; the app's own actions come after it, unconditional, in the scene body.
 ///
-/// A view of its own for two reasons: it owns the OBSERVED preference reads the
-/// status needs (@AppStorage below), so a Settings toggle rebuilds this block and
-/// not the whole scene; and the App's body stays the scene, where the Release-only
+/// A view of its own so the App's body stays the scene, where the Release-only
 /// updater item lives. Same shape DemoMenu already ships in this menu.
 ///
 /// READ-ONLY, as a contract and not a habit: this body is re-evaluated whenever
@@ -28,34 +25,17 @@ import SwiftUI
 /// leaves the readings here alone (docs/DECISIONS.md: menu-reads-mirrors).
 ///
 /// No glyphs in any line below. "⚠️" carries the meaning the line has to carry
-/// anyway (and VoiceOver reads it mid-sentence as noise); "✓" collides with the
-/// platform's own vocabulary — a checkmark in an NSMenu means a CHECKED item, which
-/// is why the two facts that ARE a checked item (the replacement, the declared
-/// style) ship as a Toggle and a Picker. Separators come from the sections and
-/// never from a `Divider`: next to a section's own, a `Divider` doubles it
-/// (measured, scripts/probes/menu-sections-and-subtitles.swift).
+/// anyway (and VoiceOver reads it mid-sentence as noise). Separators come from the
+/// sections and never from a `Divider`: next to a section's own, a `Divider`
+/// doubles it (measured, scripts/probes/menu-sections-and-subtitles.swift).
 /// (docs/DECISIONS.md: menu-status-before-warnings)
 @MainActor
 struct CremaMenu: View {
     let core: AppCore
     @Environment(\.openSettings) private var openSettings
 
-    /// Observed rather than read through Preferences: the Toggle below SHOWS this
-    /// value, and an unobserved read would keep showing the old one after the
-    /// Settings switch flipped, until something unrelated rebuilt this body.
-    @AppStorage(Preferences.suppressesNativeOSDKey) private var suppresses = false
-    /// The declaration the fallback row is derived from — `menuStatus` answers "no
-    /// connected display honours Notch" against it — read through Preferences' own
-    /// resolver, where the shipped default and the degradation of a rawValue a
-    /// future version retires are stated once. Observed for the same reason as
-    /// above: the row would go stale the moment the Style submenu declared a new one.
-    @AppStorage(Preferences.declaredStyleKey) private var declaredStyle = Preferences.defaultDeclaredStyle.rawValue
-
     var body: some View {
-        let status = core.menuStatus(
-            style: Preferences.declaredStyle(fromRawValue: declaredStyle),
-            suppressionEnabled: suppresses
-        )
+        let status = core.menuStatus()
         ForEach(status.blocks, id: \.self) { block in
             self.block(block, in: status)
         }
@@ -64,13 +44,6 @@ struct CremaMenu: View {
     @ViewBuilder
     private func block(_ block: MenuStatus.Block, in status: MenuStatus) -> some View {
         switch block {
-        case .controls:
-            // Titled with the Indicators tab's own name: the section is that tab's
-            // two controls, and one concept keeps one name across the app.
-            Section(String(localized: "menu.section.indicators", defaultValue: "Indicators")) {
-                replacementSwitch(note: status.note(on: .replacementSwitch).map(text(for:)))
-                StyleMenu(core: core, note: status.note(on: .styleMenu).map(text(for:)))
-            }
         case .warnings:
             // Untitled: each warning names itself, and a heading over them would be
             // a second alarm on top of the first.
@@ -82,32 +55,6 @@ struct CremaMenu: View {
             }
         case .media:
             NowPlayingMenuSection(coordinator: core.coordinator)
-        }
-    }
-
-    /// The app's headline feature is opt-in and ships OFF, and a status line is a
-    /// fact — so without this switch a fresh install's menu would never name the
-    /// feature at all. A real Toggle is also the one place a checkmark belongs in an
-    /// NSMenu, and every AppKit status menu the glyph rule cites (Wi-Fi, Bluetooth,
-    /// Sound) leads with its switch. The write stays behind a click, so the
-    /// read-only contract on this body holds. Disabled on the one gate every
-    /// switch for the feature reads (`AppCore.suppressionAvailable`), whose two
-    /// values the status block already receives — no new observation enters this
-    /// expensive body for it.
-    @ViewBuilder
-    private func replacementSwitch(note: String?) -> some View {
-        let isOn = Binding(get: { suppresses }, set: { core.setNativeOSDSuppression($0) })
-        let title = String(localized: "settings.hud.suppress", defaultValue: "Replace the system indicators")
-        if MenuItemNote.isSubtitle {
-            Toggle(isOn: isOn) {
-                Text(title)
-                if let note { Text(note) }
-            }
-            .disabled(!core.suppressionAvailable)
-        } else {
-            Toggle(isOn: isOn) { Text(title) }
-                .disabled(!core.suppressionAvailable)
-            if let note { Text(note) }
         }
     }
 
@@ -123,33 +70,6 @@ struct CremaMenu: View {
             MenuItemNote.item(title(for: action), note: note(for: warning)) { perform(action) }
         case .fact(let fact):
             MenuItemNote.item(text(for: fact), note: note(for: warning), action: nil)
-        }
-    }
-
-    /// A fact written under its control, so a fragment rather than a sentence: no
-    /// final period, the control above it is the subject.
-    private func text(for row: MenuStatus.Row) -> String {
-        switch row {
-        case .styleFallsBackToCard:
-            // The words the per-display rows in Settings use for the same fact:
-            // what is drawn, then why.
-            String(
-                localized: "menu.status.styleFallsBack",
-                defaultValue: "Using Card, since no display has a notch"
-            )
-        case .brightnessFromBetterDisplay:
-            String(
-                localized: "menu.betterDisplay.drawing",
-                defaultValue: "External display brightness comes from BetterDisplay"
-            )
-        case .brightnessNoBuiltIn:
-            // Under the switch, Crema is the subject, never "the brightness keys": a
-            // line about the KEY would assert what macOS and other apps do with it
-            // (docs/DECISIONS.md: brightness-key-target-in-the-menu).
-            String(
-                localized: "menu.status.brightnessNoBuiltIn",
-                defaultValue: "Without the built-in display, macOS shows its own brightness indicator"
-            )
         }
     }
 

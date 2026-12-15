@@ -12,7 +12,7 @@ struct ScrubberTimeLabelTests {
 
     /// VoiceOver reads the bar as the times the row draws, not as a bare
     /// percentage of a span the listener never sees: the elapsed label always,
-    /// and the length only where the row draws it (the Notch band does not).
+    /// and the length only where the row draws it.
     @Test func theAccessibilityValueIsTheDrawnTime() {
         let elapsed = ScrubberRow.timeLabel(65, showsHours: false)
         let length = ScrubberRow.timeLabel(200, showsHours: false)
