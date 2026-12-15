@@ -14,6 +14,7 @@ struct CardView: View, SurfaceStyleBody {
     /// and tests keep the per-skin spelling.
     typealias LayoutKind = SurfaceLayoutKind
 
+    @AppStorage(Preferences.cardArtworkSizeKey) private var artworkSize: ArtworkSize = .medium
     let coordinator: Coordinator
     var displayPolicy = SurfaceDisplayPolicy()
 
@@ -75,6 +76,11 @@ struct CardView: View, SurfaceStyleBody {
         // its fixed rule size.
         HuggingWidthClamp(minWidth: adaptiveMinWidth, maxWidth: adaptiveMaxWidth, activeBranch: layoutKind) {
             content
+        }
+        .background {
+            if layoutKind == .compact || layoutKind == .expanded {
+                PlayerClickBackground(coordinator: coordinator)
+            }
         }
         // The content crossfade. This scope is closest to the branches, so it
         // wins over the radius snap above AND governs the bounds the surface,
@@ -210,6 +216,7 @@ struct CardView: View, SurfaceStyleBody {
         case .nowPlayingCompact(let track):
             compactContent(track)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .allowsHitTesting(false)
                 .transition(.opacity)
                 .layoutValue(key: SurfaceBranch.self, value: .compact)
         case .nowPlayingExpanded(let track):
@@ -227,7 +234,8 @@ struct CardView: View, SurfaceStyleBody {
 
     private var surfaceSize: CGSize? {
         guard let stateSizes else { return nil }
-        return Self.surfaceSize(for: effectiveLayoutKind, in: stateSizes, showsControls: showsControls)
+        let fitted = artworkSize.fitting(stateSizes, standard: CardMetrics.expandedArtworkSide)
+        return Self.surfaceSize(for: effectiveLayoutKind, in: fitted, showsControls: showsControls)
     }
 
     // One-line delegates into SurfaceLayout (the shared implementation): the
@@ -262,11 +270,9 @@ struct CardView: View, SurfaceStyleBody {
     // placement it absorbs the slack, pinning the waveform to the trailing
     // edge whenever the floor makes the surface wider than the row.
     private func compactContent(_ track: NowPlaying) -> some View {
-        HStack(spacing: CardMetrics.contentGap) {
-            ArtworkView(
-                side: CardMetrics.compactArtworkSide,
-                cornerRadius: CardMetrics.compactArtworkRadius
-            )
+        let side = artworkSize.side(standard: CardMetrics.compactArtworkSide)
+        return HStack(spacing: CardMetrics.contentGap) {
+            ArtworkView(side: side, cornerRadius: CardMetrics.compactArtworkRadius(side: side))
             // No spacing argument, here or in the expanded header: the
             // title-over-artist gap belongs to the stacked text, which is the same
             // element in both states and in the other two skins — so every call
@@ -298,14 +304,15 @@ struct CardView: View, SurfaceStyleBody {
         // hug; the width floor they need is CardMetrics.expandedMinWidth.
         HStack(spacing: CardMetrics.contentGap) {
             ArtworkView(
-                side: CardMetrics.expandedArtworkSide,
+                side: artworkSize.expandedSide(standard: CardMetrics.expandedArtworkSide),
                 cornerRadius: CardMetrics.expandedArtworkRadius
             )
             TrackTextStack(title: track.title, artist: track.artist, scrolls: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: CardMetrics.expandedArtworkSide)
+        .frame(height: artworkSize.headerHeight(standard: CardMetrics.expandedArtworkSide))
         .padding(.horizontal, CardMetrics.contentPaddingHorizontal)
+        .allowsHitTesting(false)
         .padding(.top, CardMetrics.contentPaddingVertical)
         // Reserves the rows below the header. View-only drops the controls
         // section from the reservation just as the surface height drops it, so
@@ -315,7 +322,7 @@ struct CardView: View, SurfaceStyleBody {
             showsControls
                 ? CardMetrics.contentPaddingVertical
                 + CardMetrics.controlsHeight
-                + CardMetrics.contentGap
+                + CardMetrics.controlsGap
                 + CardMetrics.scrubberRowHeight
                 + CardMetrics.contentGap
                 : CardMetrics.contentPaddingVertical
@@ -341,7 +348,7 @@ struct CardView: View, SurfaceStyleBody {
                 .frame(height: CardMetrics.scrubberRowHeight)
                 .padding(.horizontal, CardMetrics.contentPaddingHorizontal)
                 .padding(.bottom, showsControls
-                    ? CardMetrics.contentPaddingVertical + CardMetrics.controlsHeight + CardMetrics.contentGap
+                    ? CardMetrics.contentPaddingVertical + CardMetrics.controlsSectionHeight
                     : CardMetrics.contentPaddingVertical)
         }
     }

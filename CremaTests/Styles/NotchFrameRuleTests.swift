@@ -115,6 +115,14 @@ struct NotchFrameRuleTests {
         #expect(NotchStyle.liveActivityFrame(on: noNotch) == nil)
     }
 
+    @Test func closureRetractsTheWholeOutlineUnlessLiveActivityIsVisible() {
+        let sizes = style.stateSizes(on: notched)
+        let closed = NotchView.outlineSize(for: .empty, in: sizes, showsControls: true, liveActivity: false, peeking: false)
+        let live = NotchView.outlineSize(for: .empty, in: sizes, showsControls: true, liveActivity: true, peeking: false)
+        #expect(closed.height == 0)
+        #expect(live == sizes.liveActivity)
+    }
+
     @Test func theWindowHoldsTheLiveActivityAtItsPeek() throws {
         let live = try #require(NotchStyle.liveActivityFrame(on: notched))
         let window = style.windowFrame(on: notched)

@@ -56,6 +56,8 @@ private struct IndicatorTile: View {
     let isSelected: Bool
     let select: () -> Void
 
+    @Environment(\.showsTileFocus) private var showsTileFocus
+
     var body: some View {
         Button(action: select) {
             VStack(spacing: 6) {
@@ -72,6 +74,7 @@ private struct IndicatorTile: View {
         // Plain, because the tile IS the control: a bordered button would draw a
         // second frame around a picture that already has one.
         .buttonStyle(.plain)
+        .focusEffectDisabled(!showsTileFocus)
         .contentShape(.rect)
         .accessibilityLabel(style.displayName)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])

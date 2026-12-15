@@ -704,7 +704,9 @@ final class MediaKeyInterceptionOSDSuppressor: NativeOSDSuppressor {
             onSuspensionStateChange?()
         }
     }
+}
 
+extension MediaKeyInterceptionOSDSuppressor {
     private func startProbe(_ domain: OSDSuppressionDomain, generation: Int) {
         let probe = probes[domain] ?? DomainProbe()
         probes[domain] = probe

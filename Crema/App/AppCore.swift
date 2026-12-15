@@ -229,6 +229,9 @@ final class AppCore {
             reactiveNowPlaying: preferences.reactiveNowPlaying
         )
 
+        coordinator.openPlayerSettings = { SettingsWindowAccess.open() }
+        coordinator.playerOpening = WorkspacePlayerOpening()
+
         // Route the chain's active-source-ended signal into the Coordinator so
         // a dead source's stale snapshot is dropped rather than resurrected;
         // wired here because the Coordinator is built after the chain (rationale

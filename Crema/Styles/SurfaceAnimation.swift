@@ -42,9 +42,9 @@ enum SurfaceAnimation {
     /// the open carries a little more bounce than the floating skins' — the
     /// surface springs out of the hardware and settles. Its overshoot, about 4%
     /// of the travel, stays inside `overshootHeadroom` for the expanded drop.
-    /// Closing keeps `close`: critically damped, never bouncing against the
-    /// menu bar on its way back into the slit.
     static let notchOpen: Animation = .spring(response: 0.42, dampingFraction: 0.72)
+    /// Closing uses a single curve to avoid a spring tail over the menu bar.
+    static let notchClose: Animation = .easeOut(duration: 0.22)
     /// The closed notch leaning toward the pointer (and back): short and
     /// springy, the cue that it is about to open.
     static let notchPeek: Animation = .spring(response: 0.3, dampingFraction: 0.6)

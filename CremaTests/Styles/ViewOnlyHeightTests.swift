@@ -10,7 +10,7 @@ struct ViewOnlyHeightTests {
 
     @Test func cardViewOnlyHeightIsTheVisibleSectionsExactly() {
         let visible = CardMetrics.contentPaddingVertical * 2
-            + CardMetrics.expandedArtworkSide
+            + ArtworkSize.large.headerHeight(standard: CardMetrics.expandedArtworkSide)
             + CardMetrics.contentGap
             + CardMetrics.scrubberRowHeight
         #expect(CardMetrics.expanded.height - CardMetrics.controlsSectionHeight == visible)
@@ -27,8 +27,8 @@ struct ViewOnlyHeightTests {
     }
 
     @Test func notchViewOnlyDropIsTheVisibleSectionsExactly() {
-        let visible = NotchMetrics.expandedPaddingVertical * 2
-            + NotchMetrics.expandedArtworkSide
+        let visible = NotchMetrics.expandedTopPadding + NotchMetrics.expandedBottomPadding
+            + ArtworkSize.large.headerHeight(standard: NotchMetrics.expandedArtworkSide)
             + NotchMetrics.expandedSectionGap
             + NotchMetrics.scrubberRowHeight
         #expect(NotchMetrics.expandedDrop - NotchMetrics.controlsSectionHeight == visible)
@@ -45,8 +45,8 @@ struct ViewOnlyHeightTests {
     @Test func theControlsSectionIsTheRowPlusOneGap() {
         // The removed section is exactly the transport row and the single gap
         // above it — not the row alone (which would leave a dangling gap).
-        #expect(CardMetrics.controlsSectionHeight == CardMetrics.contentGap + CardMetrics.controlsHeight)
+        #expect(CardMetrics.controlsSectionHeight == CardMetrics.controlsGap + CardMetrics.controlsHeight)
         #expect(ClassicMetrics.controlsSectionHeight == ClassicMetrics.contentGap + ClassicMetrics.controlsHeight)
-        #expect(NotchMetrics.controlsSectionHeight == NotchMetrics.expandedSectionGap + NotchMetrics.controlsHeight)
+        #expect(NotchMetrics.controlsSectionHeight == NotchMetrics.controlsGap + NotchMetrics.controlsHeight)
     }
 }

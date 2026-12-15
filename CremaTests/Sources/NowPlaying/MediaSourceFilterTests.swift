@@ -58,8 +58,7 @@ struct MediaSourceFilterTests {
     }
 
     @Test func nilIsNotABrowser() {
-        // The JXA fallback cannot report a source — and it only ever talks to
-        // Spotify/Apple Music, so nil defaulting to "pass" is safe.
+        // An unknown source carries no evidence of a browser.
         #expect(!MediaSourceFilter.isBrowser(nil))
     }
 }

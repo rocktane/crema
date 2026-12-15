@@ -24,14 +24,16 @@ struct CardMetricsShapeTests {
         #expect(CardMetrics.hudFilledIconInset < CardMetrics.hudSystemWidth / 2)
     }
 
-    @Test func theCompactCoverIsConcentricWithTheCard() {
+    @Test(arguments: ArtworkSize.allCases)
+    func theCompactCoverIsConcentricWithTheCard(size: ArtworkSize) {
         // The cover is centred in the strip's height and padded from the side.
-        let vertical = (CardMetrics.compact.height - CardMetrics.compactArtworkSide) / 2
+        let side = size.side(standard: CardMetrics.compactArtworkSide)
+        let vertical = (CardMetrics.compact.height - side) / 2
         let horizontal = CardMetrics.contentPaddingHorizontal
         let tighter = min(vertical, horizontal)
         // Nested: the inset sits inside the card's corner curve.
         #expect(tighter < CardMetrics.cornerRadius)
-        #expect(CardMetrics.compactArtworkRadius == CardMetrics.cornerRadius - tighter)
+        #expect(CardMetrics.compactArtworkRadius(side: side) == CardMetrics.cornerRadius - tighter)
     }
 
     @Test func theExpandedCoverIsConcentricWithTheCard() {
@@ -41,13 +43,15 @@ struct CardMetricsShapeTests {
         #expect(CardMetrics.expandedArtworkRadius == CardMetrics.cornerRadius - tighter)
     }
 
-    @Test func theNotchCompactCoverIsConcentricWithTheBandsBase() {
+    @Test(arguments: ArtworkSize.allCases)
+    func theNotchCompactCoverIsConcentricWithTheBandsBase(size: ArtworkSize) {
         // Centred in the drop below the slit, padded from the side; the base
         // corners carry the bottom radius.
-        let vertical = (NotchMetrics.compactDrop - NotchMetrics.compactArtworkSide) / 2
+        let side = size.side(standard: NotchMetrics.compactArtworkSide)
+        let vertical = (NotchMetrics.compactDrop - side) / 2
         let tighter = min(vertical, NotchMetrics.contentPaddingHorizontal)
         #expect(tighter < NotchMetrics.compactBottomRadius)
-        #expect(NotchMetrics.compactArtworkRadius == NotchMetrics.compactBottomRadius - tighter)
+        #expect(NotchMetrics.compactArtworkRadius(side: side) == NotchMetrics.compactBottomRadius - tighter)
     }
 
     @Test func theSliderRowFitsTheHUDAcrossAndAlong() {

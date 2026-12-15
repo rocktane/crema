@@ -63,6 +63,8 @@ private struct StyleTile: View {
     let isSelected: Bool
     let select: () -> Void
 
+    @Environment(\.showsTileFocus) private var showsTileFocus
+
     var body: some View {
         Button(action: select) {
             VStack(spacing: 6) {
@@ -95,6 +97,7 @@ private struct StyleTile: View {
         // Plain, because the tile IS the control: a bordered button would draw a
         // second frame around a picture that already has one.
         .buttonStyle(.plain)
+        .focusEffectDisabled(!showsTileFocus)
         .contentShape(.rect)
         // No hand-written label here: the button composes one from the two texts it
         // draws — the name, then the sentence under it — so VoiceOver says exactly

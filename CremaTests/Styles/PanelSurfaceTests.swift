@@ -1,5 +1,5 @@
-import Foundation
 import CoreGraphics
+import Foundation
 import SwiftUI
 import Testing
 @testable import Crema
@@ -59,8 +59,11 @@ struct PanelSurfaceTests {
         #expect(PanelSurface.reactive(.card).layers == .reactiveBoth)
     }
 
-    @Test func onlyANotchHandsItsNotificationsToAnotherStyle() {
-        let preferences = Preferences(defaults: UserDefaults(suiteName: "split-\(UUID())")!)
+    @Test func onlyANotchHandsItsNotificationsToAnotherStyle() throws {
+        let suite = "split-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = Preferences(defaults: defaults)
         #expect(preferences.renderedAlertStyle(playerStyle: .notch, on: notched) == .notch)
         preferences.alertsFollowStyle = false
         #expect(preferences.renderedAlertStyle(playerStyle: .notch, on: notched) == .card)

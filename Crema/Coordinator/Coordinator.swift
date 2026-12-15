@@ -422,6 +422,19 @@ final class Coordinator {
 
     // MARK: - View intents (views report; the Coordinator decides)
 
+    @ObservationIgnored var openPlayerSettings: (@MainActor () -> Void)?
+    @ObservationIgnored var playerOpening: (any PlayerOpening)?
+
+    func playerClicked(_ action: PlayerClickAction) {
+        switch action {
+        case .doNothing: break
+        case .settings: openPlayerSettings?()
+        case .player:
+            guard let bundleID = nowPlaying?.sourceBundleID, !bundleID.isEmpty else { return }
+            playerOpening?.openRunningPlayer(bundleID: bundleID)
+        }
+    }
+
     /// Click-invoke: the deliberate "show me what's playing". A click on the
     /// (empty) style region opens the expanded player directly — the user
     /// clicked because they want to see/control, and the pointer is already

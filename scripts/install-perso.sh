@@ -12,7 +12,7 @@ APP_DEST="/Applications/Crema.app"
 
 xcodebuild -project Crema.xcodeproj -scheme Crema -configuration Release \
     -derivedDataPath "$DERIVED" MARKETING_VERSION=2.0.1-perso build \
-    | grep -E "error:|\*\* BUILD" || true
+    | awk '/error:|\*\* BUILD/ { print }'
 [[ -d "$APP_BUILT" ]] || { echo "build failed"; exit 1; }
 
 # Inside-out, as release.sh does; never --deep with entitlements.

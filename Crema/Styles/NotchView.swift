@@ -8,10 +8,9 @@ import SwiftUI
 /// is not here: the panel's SurfaceHoverMonitor drives it against stable
 /// regions, so the view never reacts to the animating frame.
 ///
-/// Unlike the floating skins, the notch never fades: closed, it stays on screen
-/// at the slit's own size — black on the black cutout, invisible — so every
+/// At rest the opaque outline retracts completely behind the camera. Every
 /// appearance grows OUT of the hardware and every disappearance shrinks back
-/// INTO it, under one spring (`motion`). The content is laid out at the size of
+/// INTO it, under one animation (`motion`). The content is laid out at the size of
 /// the layout it belongs to and the morphing outline reveals or hides it, so
 /// nothing reflows while the surface travels; it only crossfades. Closed, the
 /// surface may show the live activity beside the slit, and it leans toward a
@@ -22,6 +21,7 @@ struct NotchView: View, SurfaceStyleBody {
     /// and tests keep the per-skin spelling.
     typealias LayoutKind = SurfaceLayoutKind
 
+    @AppStorage(Preferences.notchArtworkSizeKey) private var artworkSize: ArtworkSize = .medium
     let coordinator: Coordinator
     var displayPolicy = SurfaceDisplayPolicy()
 
@@ -42,13 +42,13 @@ struct NotchView: View, SurfaceStyleBody {
         surface
             // The rendered size is the click-interactive truth: view-only shortens
             // the surface, so the panel must follow what is actually drawn.
-            .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { size in
-                reportSurfaceSize?(size)
-            })
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .onChange(of: contentKind) { _, newValue in
-                provenance.advance(to: newValue)
-            }
+                .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { size in
+                    reportSurfaceSize?(size)
+                })
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .onChange(of: contentKind) { _, newValue in
+                    provenance.advance(to: newValue)
+                }
     }
 
     /// What the outline is doing, as one value: the motion spring keys on it, so
@@ -64,14 +64,14 @@ struct NotchView: View, SurfaceStyleBody {
         MotionKey(layout: layoutKind, liveActivity: showsLiveActivity, peeking: peeking, showsControls: showsControls)
     }
 
-    /// One spring for the whole outline, chosen by where it is going: the lively
-    /// open out of the slit, the critically damped close back into it, the short
+    /// One animation for the whole outline, chosen by where it is going: the lively
+    /// open out of the slit, the continuous close back into it, the short
     /// lean toward a resting pointer. Dry under Reduce Motion, where only the
     /// content's fade survives.
     private var motion: Animation? {
         guard !reduceMotion else { return nil }
         if layoutKind == .empty {
-            return peeking ? SurfaceAnimation.notchPeek : SurfaceAnimation.close
+            return peeking ? SurfaceAnimation.notchPeek : SurfaceAnimation.notchClose
         }
         return isExpanded || provenance.previous == .empty ? SurfaceAnimation.notchOpen : SurfaceAnimation.close
     }
@@ -90,22 +90,17 @@ struct NotchView: View, SurfaceStyleBody {
         // highlight would read as a seam against the hardware. The clip bounds
         // the content, laid out at its own layout's size, to the outline as it
         // travels.
+        .background {
+            if layoutKind == .compact || layoutKind == .expanded {
+                PlayerClickBackground(coordinator: coordinator)
+            }
+        }
         .background(Color.black)
         .clipShape(outline)
         .animation(motion, value: motionKey)
         // Fixed black background ⇒ fixed dark palette, regardless of the
         // system appearance.
         .environment(\.colorScheme, .dark)
-        .background(alignment: .top) {
-            // Static full-slit underlay: the outline's flared top corners
-            // (plus any nonzero NotchMetrics.lateralInset) leave the cutout's
-            // rounded-corner live pixels bare. This rect covers them at the full
-            // slit width; its geometry never changes, so its own edges never
-            // re-rasterize — exactly the at-rest configuration that is clean.
-            if let width = slitUnderlayWidth {
-                Color.black.frame(width: width, height: slitInset)
-            }
-        }
         // Closed, the surface still draws what it showed last, faded out: out
         // of reach of VoiceOver, and its loops stopped.
         .accessibilityHidden(layoutKind == .empty && !showsLiveActivity)
@@ -120,11 +115,14 @@ struct NotchView: View, SurfaceStyleBody {
             stateContent
                 .frame(width: contentSize?.width, height: contentSize?.height, alignment: .top)
                 .opacity(layoutKind == .empty ? 0 : 1)
-                .animation(.easeOut(duration: layoutKind == .empty ? 0.16 : 0.28), value: layoutKind == .empty)
                 .environment(\.surfaceIsShown, layoutKind != .empty)
             if showsLiveActivity, let live = stateSizes?.liveActivity {
-                NotchLiveActivity(coordinator: coordinator, size: live, slitWidth: slitUnderlayWidth ?? 0)
-                    .transition(.opacity)
+                NotchLiveActivity(
+                    coordinator: coordinator,
+                    size: live,
+                    slitWidth: stateSizes?.rest?.width ?? 0
+                )
+                .transition(.opacity)
             }
         }
     }
@@ -137,7 +135,7 @@ struct NotchView: View, SurfaceStyleBody {
                 case .empty:
                     Color.clear
                 case .nowPlayingCompact(let track):
-                    compactContent(track).transition(Self.contentTransition)
+                    compactContent(track).allowsHitTesting(false).transition(Self.contentTransition)
                 case .nowPlayingExpanded(let track):
                     expandedContent(track).transition(Self.contentTransition)
                 case .hud(let hud):
@@ -192,7 +190,7 @@ struct NotchView: View, SurfaceStyleBody {
         guard let stateSizes else { return nil }
         return Self.outlineSize(
             for: layoutKind,
-            in: stateSizes,
+            in: artworkSize.fitting(stateSizes, standard: NotchMetrics.expandedArtworkSide),
             showsControls: showsControls,
             liveActivity: showsLiveActivity,
             peeking: peeking
@@ -204,7 +202,8 @@ struct NotchView: View, SurfaceStyleBody {
     /// it never squeezes it.
     private var contentSize: CGSize? {
         guard let stateSizes else { return nil }
-        return Self.surfaceSize(for: effectiveLayoutKind, in: stateSizes, showsControls: showsControls)
+        let fitted = artworkSize.fitting(stateSizes, standard: NotchMetrics.expandedArtworkSide)
+        return Self.surfaceSize(for: effectiveLayoutKind, in: fitted, showsControls: showsControls)
     }
 
     nonisolated static func outlineSize(
@@ -217,6 +216,9 @@ struct NotchView: View, SurfaceStyleBody {
         guard kind == .empty, let rest = stateSizes.rest else {
             return surfaceSize(for: kind, in: stateSizes, showsControls: showsControls)
         }
+        // A separate opacity animation would leave a translucent silhouette
+        // over the menu bar while the outline is still moving.
+        if !liveActivity, !peeking { return CGSize(width: rest.width, height: 0) }
         var size = liveActivity ? (stateSizes.liveActivity ?? rest) : rest
         if peeking {
             size.width += 2 * NotchMetrics.peekGrowth
@@ -239,11 +241,6 @@ struct NotchView: View, SurfaceStyleBody {
         )
     }
 
-    /// The slit's full bounding width, which the underlay covers.
-    private var slitUnderlayWidth: CGFloat? {
-        stateSizes.map { ($0.rest?.width ?? $0.compact.width) + 2 * NotchMetrics.lateralInset }
-    }
-
     nonisolated static func effectiveLayoutKind(layout: LayoutKind, lastVisible: LayoutKind) -> LayoutKind {
         SurfaceLayout.effectiveLayoutKind(layout: layout, lastVisible: lastVisible)
     }
@@ -258,11 +255,9 @@ struct NotchView: View, SurfaceStyleBody {
     // MARK: - Rendering
 
     private func compactContent(_ track: NowPlaying) -> some View {
-        HStack(spacing: NotchMetrics.compactGap) {
-            ArtworkView(
-                side: NotchMetrics.compactArtworkSide,
-                cornerRadius: NotchMetrics.compactArtworkRadius
-            )
+        let side = artworkSize.side(standard: NotchMetrics.compactArtworkSide)
+        return HStack(spacing: NotchMetrics.compactGap) {
+            ArtworkView(side: side, cornerRadius: NotchMetrics.compactArtworkRadius(side: side))
             // The family's type ramp, single line — the narrow band carries
             // no artist. It also takes the flexible role, pinning the waveform
             // to the trailing edge: a Spacer would do the same and charge for
@@ -282,10 +277,10 @@ struct NotchView: View, SurfaceStyleBody {
     /// for a side-by-side control row. Fixed section heights sum to the
     /// derived expanded drop, so no dead space can pool between rows.
     private func expandedContent(_ track: NowPlaying) -> some View {
-        VStack(spacing: NotchMetrics.expandedSectionGap) {
+        VStack(spacing: 0) {
             HStack(spacing: NotchMetrics.expandedGap) {
                 ArtworkView(
-                    side: NotchMetrics.expandedArtworkSide,
+                    side: artworkSize.expandedSide(standard: NotchMetrics.expandedArtworkSide),
                     cornerRadius: NotchMetrics.expandedArtworkRadius
                 )
                 // Flexible role on the text again, never a trailing Spacer: the
@@ -294,9 +289,13 @@ struct NotchView: View, SurfaceStyleBody {
                 TrackTextStack(title: track.title, artist: track.artist, scrolls: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(height: NotchMetrics.expandedArtworkSide)
+            .allowsHitTesting(false)
+            .padding(.horizontal, NotchMetrics.expandedPaddingHorizontal)
+            .frame(height: artworkSize.headerHeight(standard: NotchMetrics.expandedArtworkSide))
             scrubber
+                .padding(.horizontal, NotchMetrics.scrubberPaddingHorizontal)
                 .frame(height: NotchMetrics.scrubberRowHeight)
+                .padding(.top, NotchMetrics.expandedSectionGap)
             // View-only omits the transport row entirely; the band is sized
             // without it (expandedSurfaceSize), so the sections above fill it.
             if showsControls {
@@ -312,16 +311,18 @@ struct NotchView: View, SurfaceStyleBody {
                 )
                 .frame(maxWidth: .infinity)
                 .frame(height: NotchMetrics.controlsHeight)
+                .padding(.top, NotchMetrics.controlsGap)
             }
         }
-        .padding(.horizontal, NotchMetrics.expandedPaddingHorizontal)
-        .padding(.vertical, NotchMetrics.expandedPaddingVertical)
+        .padding(.top, NotchMetrics.expandedTopPadding)
+        .padding(.bottom, NotchMetrics.expandedBottomPadding)
     }
 
     private var scrubber: some View {
         LiveScrubberRow(
             coordinator: coordinator,
             enabled: controlsEnabled,
+            showsDuration: true,
             onScrub: { scrubbed(to: $0) }
         )
     }
@@ -362,16 +363,17 @@ private struct NotchLiveActivity: View {
 
     var body: some View {
         let track = coordinator.nowPlaying
-        let wing = max(0, (size.width - slitWidth) / 2)
-        let side = max(0, min(size.height - 2 * NotchMetrics.liveActivityArtworkInset, wing - 8))
+        let wing = NotchMetrics.liveContentWidth(totalWidth: size.width, slitWidth: slitWidth)
+        let side = ArtworkSize.liveSide(height: size.height, availableWidth: wing)
         HStack(spacing: 0) {
-            ArtworkView(side: side, cornerRadius: NotchMetrics.liveActivityArtworkRadius)
+            ArtworkView(side: side, cornerRadius: side / 5)
                 .frame(width: wing)
-            Color.clear.frame(width: slitWidth)
+            Color.clear.frame(width: slitWidth + 2 * NotchMetrics.cameraGap)
             WaveformGlyph(animating: track?.isPlaying ?? false)
                 .frame(width: wing)
         }
         .frame(width: size.width, height: size.height)
+        .environment(\.layoutDirection, .leftToRight)
         .artworkImage(from: track?.artworkData)
         .artworkAccent(from: track?.artworkData)
         .environment(\.surfaceIsShown, true)

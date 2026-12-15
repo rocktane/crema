@@ -99,11 +99,10 @@ enum CardMetrics {
         CGSize(
             width: expandedMaxWidth,
             height: contentPaddingVertical * 2
-                + expandedArtworkSide
+                + ArtworkSize.large.headerHeight(standard: expandedArtworkSide)
                 + contentGap
                 + scrubberRowHeight
-                + contentGap
-                + controlsHeight
+                + controlsSectionHeight
         )
     }
 
@@ -208,15 +207,12 @@ enum CardMetrics {
     static let hudFilledIconInset: CGFloat = hudSystemCornerRadius
 
     static let compactArtworkSide: CGFloat = 40
-    /// Concentric with the card: Apple's rule is the parent's radius minus the
-    /// padding between them (WWDC25 session 356). The artwork sits 12 pt off the
-    /// top and bottom ((64 − 40) / 2) and 16 off the side; with unequal insets no
-    /// single radius is exactly concentric, so the radius subtracts the tighter
-    /// one. That keeps the inner arc's centre level with the card's on that side,
-    /// and the gap around the corner runs from one inset to the other with no
-    /// pinch: 20 − 12 = 8 (docs/DECISIONS.md: inner-corners-are-concentric).
-    static let compactArtworkRadius: CGFloat = cornerRadius - compactArtworkVerticalInset
-    static let compactArtworkVerticalInset: CGFloat = (compact.height - compactArtworkSide) / 2
+    /// Recompute the tighter inset for each cover size (WWDC25 session 356,
+    /// docs/DECISIONS.md: inner-corners-are-concentric).
+    static func compactArtworkRadius(side: CGFloat) -> CGFloat {
+        cornerRadius - min((compact.height - side) / 2, contentPaddingHorizontal)
+    }
+
     /// The artwork anchors the layout but must not dominate it (at 72 it eats
     /// half the card and leaves the rest floating in leftover space).
     static let expandedArtworkSide: CGFloat = 44
@@ -234,11 +230,12 @@ enum CardMetrics {
     static let controlsHeight: CGFloat = TransportControls.buttonSide
     static let contentPaddingHorizontal: CGFloat = 16
     static let contentPaddingVertical: CGFloat = 10
-    /// One gap for rows and stacks alike — the card reads as one rhythm.
+    /// Header spacing. The transport sits closer to the scrubber.
     static let contentGap: CGFloat = 10
     /// The section view-only removes from the expanded height: the transport row
     /// plus the gap above it. Subtracting it lands the surface exactly on the
     /// visible sections (cover/text + scrubber) — the same "height is the sum of
     /// the sections" rule, now without the controls row.
-    static let controlsSectionHeight: CGFloat = contentGap + controlsHeight
+    static let controlsGap: CGFloat = 3
+    static let controlsSectionHeight: CGFloat = controlsGap + controlsHeight
 }

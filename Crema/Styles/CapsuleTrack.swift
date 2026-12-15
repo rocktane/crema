@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The bar this app draws for a 0…1 value: a 4 pt capsule with a white fill and
+/// The bar this app draws for a 0…1 value: a 4 pt capsule with a configurable fill and
 /// a knob that appears only under the pointer.
 ///
 /// It lives here because two surfaces draw it — the HUD level and the
@@ -23,6 +23,7 @@ struct CapsuleTrack: View {
     /// The direction the bar runs: horizontal by default; `HUDPlacement.axis`
     /// names the placements where a bar stands upright.
     var axis: Axis = .horizontal
+    var tint: Color = Self.fillColor
 
     /// Set by the Card's glass, whose body can turn pale and takes its own recess
     /// (`glassTrack`).
@@ -182,7 +183,7 @@ struct CapsuleTrack: View {
                     Capsule().fill(Self.trackWash)
                 }
                 Capsule()
-                    .fill(Self.fillColor)
+                    .fill(tint)
                     .frame(along: axis, Self.capsuleFillLength(for: value, trackLength: length))
             }
             .frame(along: axis, length)

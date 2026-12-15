@@ -95,6 +95,7 @@ final class JXANowPlayingSource: NowPlayingSource, StoppableSource, @unchecked S
         const t = app.currentTrack;
         const dur = t.duration();
         return {
+          source: isSpotify ? '\(JXAPlayerScript.spotify.bundleID)' : '\(JXAPlayerScript.music.bundleID)',
           title: t.name(),
           artist: t.artist(),
           duration: isSpotify ? dur / 1000 : dur,

@@ -16,6 +16,12 @@ struct JXANowPlayingTranslationTests {
         #expect(np.artworkData == nil)   // JXA fallback carries no artwork
     }
 
+    @Test func preservesTheActivePlayerForClickThrough() throws {
+        let json = #"{"title":"Breathe","source":"com.spotify.client"}"#
+        let track = try #require(JXANowPlayingTranslation.nowPlaying(fromJSON: json))
+        #expect(track.sourceBundleID == "com.spotify.client")
+    }
+
     @Test func pausedTrackIsNotPlaying() throws {
         let json = #"{"title":"X","artist":"Y","duration":10,"position":1,"playing":false}"#
         #expect(try #require(JXANowPlayingTranslation.nowPlaying(fromJSON: json)).isPlaying == false)

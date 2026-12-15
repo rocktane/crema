@@ -1,13 +1,8 @@
 import SwiftUI
 
-/// Shared thin progress row: elapsed time, the track bar and (optionally) the
-/// duration at the trailing end. The reference layout shows both times at the
-/// bar's ends; only the Notch band drops the trailing one, and only because a
-/// second label there comes straight out of the drag range — its content is
-/// ~101 pt wide at the narrowest scale mode (NotchWidthBudgetTests). The card and
-/// the classic block are several times that wide and show both. Position and
-/// duration come from `LiveScrubberRow`'s live `nowPlaying` read; the scrub intent
-/// flows back through the caller into the Coordinator.
+/// Elapsed time and track with a trailing total when the source reports one.
+/// Position and duration come from `LiveScrubberRow`'s live `nowPlaying` read;
+/// the scrub intent flows back through the caller into the Coordinator.
 ///
 /// The drag owns the shown position: while editing, the row reads and writes
 /// `draft` (ephemeral, purely visual — the gesture's in-flight value), so the
@@ -27,6 +22,8 @@ struct ScrubberRow: View {
     let onScrub: (Double) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.artworkAccent) private var accent
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var draft: Double?
     @State private var isEditing = false
@@ -59,25 +56,29 @@ struct ScrubberRow: View {
         return min(max(position / duration, 0), 1)
     }
 
+    static let minimumTrackWidth: CGFloat = 60
+    static let hourLabelGap: CGFloat = 4
+
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: showsHours ? Self.hourLabelGap : 8) {
             Text(Self.timeLabel(draft ?? position, showsHours: showsHours))
-            track
+            track.frame(minWidth: Self.minimumTrackWidth)
             if showsDuration, let duration {
                 Text(Self.timeLabel(duration, showsHours: showsHours))
             }
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
         .font(.caption2)
         .foregroundStyle(.secondary)
         .monospacedDigit()
     }
 
-    /// The same bar the HUD draws, and that is the point of it being shared:
-    /// thumbless at rest, knob only under the pointer, fill WHITE, because the
-    /// bar is a control and a control reads white (`docs/DECISIONS.md:
-    /// hud-capsule-track`). The tone still reaches the surface through
-    /// `artworkAccent`, never the bar.
-    ///
+    static func fillColor(accent: ArtworkAccent.Tone?, contrast: ColorSchemeContrast) -> Color {
+        accent?.color(contrast: contrast) ?? CapsuleTrack.fillColor
+    }
+
+    /// Only playback takes the cover tone. HUD levels keep their neutral fill.
     /// Hover is LOCAL rather than the HUD's per-surface pointer signal: the HUD
     /// reveals its knob when the pointer is anywhere on a surface that hovering
     /// holds open, while a scrubber sitting inside a bigger card should answer
@@ -93,7 +94,8 @@ struct ScrubberRow: View {
             CapsuleTrack(
                 value: Self.fill(position: shown, duration: duration),
                 showsKnob: (isHovered || isEditing) && interactive,
-                reduceMotion: reduceMotion
+                reduceMotion: reduceMotion,
+                tint: Self.fillColor(accent: accent, contrast: contrast)
             )
             // The whole row is the target, as the stock slider's track is: a
             // drag anywhere scrubs, and a tap (minimumDistance 0) seeks at the

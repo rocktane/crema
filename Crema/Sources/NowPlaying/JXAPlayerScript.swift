@@ -22,10 +22,9 @@ enum JXAPlayerScript {
     }
 
     /// The players, in the preamble's own precedence order.
-    static let players = [
-        Player(bundleID: "com.spotify.client", name: "Spotify"),
-        Player(bundleID: "com.apple.Music", name: "Music"),
-    ]
+    static let spotify = Player(bundleID: "com.spotify.client", name: "Spotify")
+    static let music = Player(bundleID: "com.apple.Music", name: "Music")
+    static let players = [spotify, music]
 
     /// JS helper `withActivePlayer(fn)`: calls `fn(app, state, isSpotify)` on
     /// the first player in precedence order that is running and not stopped,

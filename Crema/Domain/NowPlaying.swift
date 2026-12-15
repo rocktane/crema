@@ -13,8 +13,8 @@ struct NowPlaying: Equatable, Sendable {
     var duration: Double?
     /// Bundle ID of the app providing the media — the parent app when the
     /// system reports a helper process (browsers play through WebKit
-    /// helpers). Nil when the source cannot tell (the JXA fallback). Drives
-    /// the browser-media filter.
+    /// helpers). Nil when the source cannot tell. Used for the browser
+    /// filter and the optional click to open the player.
     var sourceBundleID: String?
     /// Whether the media allows track skipping (radio/live content prohibits
     /// it). This metadata is the only honest gate: a skip command to

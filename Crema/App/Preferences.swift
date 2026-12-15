@@ -266,6 +266,10 @@ struct Preferences {
 
     // MARK: - Personal additions
 
+    static let playerClickKey = "playerClickAction"
+    static let notchArtworkSizeKey = "notchArtworkSize"
+    static let cardArtworkSizeKey = "cardArtworkSize"
+
     /// Whether the players draw the waveform glyph. Read by the glyph itself.
     static let showsWaveformKey = "showsWaveform"
     static let defaultShowsWaveform = true

@@ -103,14 +103,14 @@ struct NotchStyle: PresentationStyle {
     static func liveActivityFrame(on geometry: ScreenGeometry) -> CGRect? {
         guard let slit = slit(on: geometry) else { return nil }
         let size = CGSize(width: slit.width + 2 * NotchMetrics.liveActivityWing, height: geometry.safeTop)
-        return NotchStyle().topAnchored(size, centeredIn: slit, on: geometry)
+        return Self().topAnchored(size, centeredIn: slit, on: geometry)
     }
 
     /// The slit as the closed surface covers it, snapped like every state.
     static func restFrame(on geometry: ScreenGeometry) -> CGRect? {
         guard let slit = slit(on: geometry) else { return nil }
         let size = CGSize(width: slit.width - 2 * NotchMetrics.lateralInset, height: geometry.safeTop)
-        return NotchStyle().topAnchored(size, centeredIn: slit, on: geometry)
+        return Self().topAnchored(size, centeredIn: slit, on: geometry)
     }
 
     private static let referenceTrack = NowPlaying(title: "", isPlaying: true, position: 0)
@@ -199,13 +199,6 @@ enum NotchMetrics {
     /// recessed (1 pt visibly so; 0.5 pt — one device pixel — faintly), so if
     /// the thread ever returns, raise to 0.5 first, never past 1. The inward
     /// snap collapses anything in (0, 0.5] to that same single pixel.
-    /// The slit's rounded corners hold live pixels inside the bounding rect
-    /// that the surface's rounded outline doesn't reach — a static full-slit
-    /// black underlay in NotchView covers them (static geometry never
-    /// re-rasterizes, so its own edges stay clean); and below the slit the
-    /// band's lateral edges sit on live pixels by design (a normally visible
-    /// edge, like the card's). Never negative — an overhang sits on live
-    /// menu-bar pixels even at rest.
     static let lateralInset: CGFloat = 0
 
     /// How far each side of the open surface (compact, HUD, expanded) reaches
@@ -215,10 +208,16 @@ enum NotchMetrics {
 
     /// The live activity's reach past each side of the slit, at the slit's
     /// height: the cover on the left, the waveform on the right.
-    static let liveActivityWing: CGFloat = 34
-    /// The live activity's cover: square, inset from the band's base.
-    static let liveActivityArtworkInset: CGFloat = 6
-    static let liveActivityArtworkRadius: CGFloat = 5
+    static let cameraGap: CGFloat = 4
+    private static let outerGap: CGFloat = compactTopRadius + 6
+    static let liveActivityWing: CGFloat = outerGap + 30 + cameraGap
+
+    /// Keep the outer flare and the curved base outside the content slots.
+    /// Use the snapped frame so fractional display modes keep the camera gap.
+    static func liveContentWidth(totalWidth: CGFloat, slitWidth: CGFloat) -> CGFloat {
+        max(0, (totalWidth - slitWidth) / 2 - outerGap - cameraGap)
+    }
+
     /// What the pointer resting on the closed notch adds, before it opens: a
     /// little wider on each side and a little deeper, the surface leaning
     /// toward the pointer.
@@ -245,13 +244,12 @@ enum NotchMetrics {
     /// sites, not three rhythms — moving one alone is how the drift comes back.
     static let compactGap: CGFloat = 8
     static let compactArtworkSide: CGFloat = 26
-    /// Concentric with the band's base corner, by the rule the card's artwork
-    /// follows (CardMetrics.compactArtworkRadius): the parent's radius minus the
-    /// tighter inset. The cover sits (44 − 26) / 2 = 9 above the base and 12 in
-    /// from the side, under the 14 pt bottom radius: 14 − 9 = 5. The top corners
-    /// stay out of it — they sit behind the slit, far above the cover
-    /// (docs/DECISIONS.md: inner-corners-are-concentric).
-    static let compactArtworkRadius: CGFloat = compactBottomRadius - (compactDrop - compactArtworkSide) / 2
+    /// Recompute the tighter inset for each cover size (WWDC25 session 356,
+    /// docs/DECISIONS.md: inner-corners-are-concentric).
+    static func compactArtworkRadius(side: CGFloat) -> CGFloat {
+        compactBottomRadius - min((compactDrop - side) / 2, contentPaddingHorizontal)
+    }
+
     /// The HUD row's gap (glyph | slider) — the exception to the rhythm above, and
     /// the same 10 the card's slider row uses: this row has two elements and no
     /// title column to protect, so the air costs nothing that is scarce.
@@ -267,22 +265,22 @@ enum NotchMetrics {
     /// card's — so the band is exactly as tall as its content and no dead
     /// space can pool inside it.
     static var expandedDrop: CGFloat {
-        expandedPaddingVertical * 2
-            + expandedArtworkSide
+        expandedTopPadding + expandedBottomPadding
+            + ArtworkSize.large.headerHeight(standard: expandedArtworkSide)
             + expandedSectionGap
             + scrubberRowHeight
-            + expandedSectionGap
-            + controlsHeight
+            + controlsSectionHeight
     }
 
-    /// Artwork stays small so the title column keeps 117 pt of the 185 pt slit
-    /// (185 − 24 padding − 36 cover − 8 gap) at the default scale mode, and 57 pt
-    /// at the narrowest one, which NotchWidthBudgetTests floors — a 44 pt cover
-    /// truncated most real titles.
+    /// The medium header is the minimum for the two lines of text.
+    /// The fixed window reserves the large cover's full height.
     static let expandedArtworkSide: CGFloat = 36
     static let expandedArtworkRadius: CGFloat = 9
     static let expandedPaddingHorizontal: CGFloat = 12
-    static let expandedPaddingVertical: CGFloat = 12
+    /// The time labels can sit closer to the edges than the cover.
+    static let scrubberPaddingHorizontal: CGFloat = 6
+    static let expandedTopPadding: CGFloat = 6
+    static let expandedBottomPadding: CGFloat = 12
     /// The expanded header row (artwork | text), on the band's rhythm (compactGap).
     static let expandedGap: CGFloat = 8
     /// Between the expanded sections — the same rhythm, vertically.
@@ -300,7 +298,8 @@ enum NotchMetrics {
     static let controlsSpacing: CGFloat = 8
     /// The section view-only removes from the expanded drop: the transport row
     /// plus the gap above it — the band shrinks to the visible sections.
-    static let controlsSectionHeight: CGFloat = expandedSectionGap + controlsHeight
+    static let controlsGap: CGFloat = 3
+    static let controlsSectionHeight: CGFloat = controlsGap + controlsHeight
 
     /// Corner radii of the surface outline: the base
     /// flares more than the top ("dripping from the notch"), and the surface

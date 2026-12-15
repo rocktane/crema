@@ -122,10 +122,11 @@ enum PanelSurface: Hashable, Sendable {
     func invokeZone(on geometry: ScreenGeometry, liveActivity: Bool = false) -> CGRect? {
         switch self {
         case .skin, .cardNowPlaying, .invoked, .reactive, .cardReactiveNowPlaying:
-            style == .notch
-                ? NotchStyle().invokeZone(on: geometry, liveActivity: liveActivity)
-                : style.invokeZone(on: geometry)
-        case .cardHUD: nil
+            if style == .notch {
+                return NotchStyle().invokeZone(on: geometry, liveActivity: liveActivity)
+            }
+            return style.invokeZone(on: geometry)
+        case .cardHUD: return nil
         }
     }
 
