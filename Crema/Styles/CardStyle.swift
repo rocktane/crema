@@ -77,6 +77,9 @@ struct CardStyle: PresentationStyle {
 /// the frame rule stays payload-independent — its widths are the ceilings
 /// bounding hover and click regions.
 enum CardMetrics {
+    /// Room kept above the surface in its window for the drop shadow.
+    static let shadowRoom: CGFloat = 8
+
     static let topMargin: CGFloat = 8
     /// Rule-frame compact size: as wide as the expanded rule, so the card grows
     /// down only and the expanded frame contains the compact one (the hover

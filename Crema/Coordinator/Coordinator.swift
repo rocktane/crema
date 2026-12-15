@@ -423,21 +423,32 @@ final class Coordinator {
     /// it. Only meaningful while nothing is visible and media is playing —
     /// with a surface up, clicks route through its own controls instead;
     /// paused media stays invokable only by a media event.
-    func invoke() {
-        guard canInvoke, let track = nowPlaying else { return }
+    func invoke(on surface: PresentationLayers.Surface = .both) {
+        guard canInvoke(on: surface), let track = nowPlaying else { return }
         // Before the state write: its didSet synchronously arms the hover
         // monitor, whose immediate sample finds the pointer already inside
         // (the click that got here landed in that exact rect) and re-enters
         // the hover path — which must already see the invoked duration.
         oweLinger(invokedLinger, invoked: true)
-        layers.nowPlaying = PresentationLayers.Appearance(track: track, expanded: true)
+        layers.nowPlaying = PresentationLayers.Appearance(track: track, expanded: true, invoked: true)
+        // Split notifications: a reactive surface the click took the appearance from is empty now.
+        releaseEmptiedSurfaces()
         restartLingerTimer()
     }
 
     /// Whether a click-invoke would act now: nothing visible and media playing.
     /// The one spelling of it — the WindowManager arms the invoke zone on it, so
     /// the zone captures a click only when `invoke()` takes it.
-    var canInvoke: Bool { state == .hidden && mediaActive }
+    var canInvoke: Bool { canInvoke(on: .both) }
+
+    /// `canInvoke` as one surface sees it. A notch whose notifications are set apart draws only the invoked
+    /// appearance, so a reactive one showing on the card does not stop a click on
+    /// the notch from taking it there.
+    func canInvoke(on surface: PresentationLayers.Surface) -> Bool {
+        guard mediaActive else { return false }
+        if surface == .invokedNowPlaying { return layers.nowPlaying?.invoked != true }
+        return state == .hidden
+    }
 
     /// Shows the volume HUD at the output's current level on `displays` alone, as a
     /// key press would show it there, and lets it revert like any HUD: Settings'
@@ -937,10 +948,13 @@ final class Coordinator {
         // in the uncommitted-hover window (pointer inside, intent not fired)
         // would otherwise collapse under artwork arriving a beat later.
         let wasExpanded: Bool
+        let wasInvoked: Bool
         if let appearance = layers.nowPlaying {
             guard contentChanged else { return }
             wasExpanded = appearance.expanded
+            wasInvoked = appearance.invoked
         } else {
+            wasInvoked = false
             // From hidden, only a surfacing event appears — and only in reactive
             // mode. Quiet mode still tracks nowPlaying/mediaActive above (so
             // click-invoke works), it just does not pop the surface on its own.
@@ -950,16 +964,28 @@ final class Coordinator {
         // A media event is a reactive appearance — it earns the reactive
         // linger even over an invoked one. A mere content refinement
         // (artwork arriving) keeps the appearance's current duration.
+        // An invoked appearance stays invoked while the pointer holds it (the
+        // notch keeps the player the user opened); otherwise a media event
+        // makes it reactive, drawn in the notifications style.
+        let staysInvoked = wasInvoked && (!surfacingEvent || isHovering)
         if surfacingEvent {
-            oweLinger(nowPlayingLinger, invoked: false)
+            if staysInvoked {
+                oweLinger(invokedLinger, invoked: true)
+            } else {
+                oweLinger(nowPlayingLinger, invoked: false)
+            }
         }
         if showsSample {
             showsSample = false
         }
         layers.nowPlaying = PresentationLayers.Appearance(
             track: update,
-            expanded: surfacingEvent ? isHovering : (isHovering || wasExpanded)
+            expanded: surfacingEvent ? isHovering : (isHovering || wasExpanded),
+            invoked: staysInvoked
         )
+        if wasInvoked, !staysInvoked {
+            releaseEmptiedSurfaces()
+        }
         if isHovering {
             cancelLinger() // hover holds the appearance
         } else {

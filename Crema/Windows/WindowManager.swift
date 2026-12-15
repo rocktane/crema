@@ -13,8 +13,17 @@ final class WindowManager {
         var screen: ScreenDescription
         /// The display's resolved style, which every panel on it belongs to.
         var style: Style
+        /// The style its notifications are drawn in: `style` unless they are
+        /// set apart (`Preferences.renderedAlertStyle`).
+        var alertStyle: Style
         /// In `PanelSurface.surfaces(for:hudPlacement:)` order.
         var panels: [Panel]
+
+        /// Whether some panel of this display draws `style`: its own, or the one
+        /// its notifications use, so the Card's settings reach either.
+        func draws(_ style: Style) -> Bool {
+            self.style == style || alertStyle == style
+        }
     }
 
     private struct Panel {
@@ -119,7 +128,8 @@ final class WindowManager {
     /// `retirePanels(_:)` spells out.
     private func reconcile(_ screen: ScreenDescription) {
         let style = resolvedStyle(for: screen)
-        let wanted = PanelSurface.surfaces(for: style, hudPlacement: preferences.hudPlacement)
+        let alertStyle = preferences.renderedAlertStyle(playerStyle: style, on: screen.geometry)
+        let wanted = PanelSurface.surfaces(for: style, alertStyle: alertStyle, hudPlacement: preferences.hudPlacement)
         let current = entries[screen.id]
         let reusable: [Panel] = if current?.screen.geometry == screen.geometry {
             current?.panels ?? []
@@ -131,7 +141,7 @@ final class WindowManager {
         let kept = reusable.filter { wanted.contains($0.surface) }
         let leaving = (current?.panels ?? []).filter { panel in !kept.contains { $0.surface == panel.surface } }
 
-        entries[screen.id] = Entry(screen: screen, style: style, panels: kept)
+        entries[screen.id] = Entry(screen: screen, style: style, alertStyle: alertStyle, panels: kept)
         for panel in leaving {
             panel.window.close()
         }
@@ -186,7 +196,7 @@ final class WindowManager {
     /// monitor renders both skins at once
     /// (docs/DECISIONS.md: rendered-style-gates-settings).
     func renders(_ style: Style) -> Bool {
-        entries.values.contains { $0.style == style }
+        entries.values.contains { $0.draws(style) }
     }
 
     /// WHICH connected displays are rendering this style, off the same roster as
@@ -197,7 +207,7 @@ final class WindowManager {
     /// that is not per display says which displays it reaches: the reason it is
     /// on screen at all in a mixed setup whose declaration is Notch.
     func displays(rendering style: Style) -> Set<DisplayUUID> {
-        Set(entries.filter { $0.value.style == style }.keys)
+        Set(entries.filter { $0.value.draws(style) }.keys)
     }
 
     // MARK: - State-driven frames
@@ -256,7 +266,7 @@ final class WindowManager {
         // the menu bar and windows below. One predicate for both, so a click the
         // zone captures is never one `invoke()` then refuses.
         let invokeZone: CGRect?
-        if coordinator.canInvoke, shows {
+        if coordinator.canInvoke(on: panel.surface.layers), shows {
             invokeZone = panel.surface.invokeZone(on: screen.geometry)
         } else {
             invokeZone = nil

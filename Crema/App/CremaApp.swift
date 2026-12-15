@@ -6,6 +6,7 @@ import SwiftUI
 struct CremaApp: App {
     @NSApplicationDelegateAdaptor(CremaAppDelegate.self) private var lifecycle
     @State private var core = AppCore()
+    @AppStorage(Preferences.showsMenuBarIconKey) private var showsMenuBarIcon = Preferences.defaultShowsMenuBarIcon
     #if !DEBUG
     // Constructed only in Release: the updater must never exist in dev builds,
     // so the whole property (and its SPUStandardUpdaterController) is compiled out.
@@ -20,7 +21,8 @@ struct CremaApp: App {
         // the PNGs by hand.
         MenuBarExtra(
             String(localized: "app.menubar.title", defaultValue: "Crema"),
-            image: "MenuBarIcon"
+            image: "MenuBarIcon",
+            isInserted: $showsMenuBarIcon
         ) {
             // Everything the menu SAYS — the switch and the style submenu with their
             // facts, the warnings, the media — is sections decided in one pure place

@@ -653,6 +653,18 @@ final class AppCore {
         windowManager.refreshStyles()
     }
 
+    /// Notifications in the display's own style, or in one set apart
+    /// (`Preferences.renderedAlertStyle`); the panels are rebuilt either way.
+    func setAlertsFollowStyle(_ follows: Bool) {
+        preferences.alertsFollowStyle = follows
+        windowManager.refreshStyles()
+    }
+
+    func setAlertStyle(_ style: Style) {
+        preferences.alertStyle = style
+        windowManager.refreshStyles()
+    }
+
     func setReactiveNowPlaying(_ reactive: Bool) {
         preferences.reactiveNowPlaying = reactive
         coordinator.setReactiveNowPlaying(reactive)

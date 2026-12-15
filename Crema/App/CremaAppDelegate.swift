@@ -20,6 +20,13 @@ final class CremaAppDelegate: NSObject, NSApplicationDelegate {
     /// nil quits at once.
     static var beforeQuitting: (@MainActor () async -> Void)?
 
+    /// Reopening the app (Finder, Spotlight, `open -a`) brings a hidden menu bar
+    /// icon back: without it there is no way into Settings.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        UserDefaults.standard.set(true, forKey: Preferences.showsMenuBarIconKey)
+        return true
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let beforeQuitting = Self.beforeQuitting else { return .terminateNow }
         Task {

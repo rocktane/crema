@@ -96,6 +96,9 @@ private struct GeneralSettingsView: View {
     /// of the core rather than of each row, so the two rows in one Section cannot
     /// end up on different desks.
     @State private var wallpaper: NSImage?
+    @AppStorage(Preferences.showsMenuBarIconKey) private var showsMenuBarIcon = Preferences.defaultShowsMenuBarIcon
+    @AppStorage(Preferences.alertsFollowStyleKey) private var alertsFollowStyle = Preferences.defaultAlertsFollowStyle
+    @AppStorage(Preferences.alertStyleKey) private var alertStyle = Preferences.defaultAlertStyle
     /// Mirrors the real login-item status (enabled or pending approval), and is
     /// re-read from it after every attempt — the toggle is a view onto reality,
     /// never a wish that outran it.
@@ -230,6 +233,49 @@ private struct GeneralSettingsView: View {
                 .settingsFootnote()
             }
 
+            // Notifications (the HUD, and the player a media event raises) in the
+            // style above, or in one of their own: the notch then keeps only the
+            // player a click on it opens.
+            Section {
+                Toggle(isOn: Binding(
+                    get: { alertsFollowStyle },
+                    set: { follows in
+                        alertsFollowStyle = follows
+                        core.setAlertsFollowStyle(follows)
+                        rereadRenderedStyles()
+                    }
+                )) {
+                    Text(String(localized: "settings.general.alerts.follow", defaultValue: "Same style as above"))
+                }
+                if !alertsFollowStyle {
+                    LabeledContent {
+                        StylePicker(selection: Binding(
+                            get: { alertStyle },
+                            set: { new in
+                                alertStyle = new
+                                core.setAlertStyle(new)
+                                rereadRenderedStyles()
+                            }
+                        ), wallpaper: wallpaper)
+                    } label: {
+                        Text(String(localized: "settings.general.alerts.style", defaultValue: "Notifications"))
+                    }
+                }
+            } header: {
+                Text(String(localized: "settings.general.alerts.header", defaultValue: "Notifications"))
+            } footer: {
+                Text(alertsFollowStyle || style == .notch
+                    ? String(
+                        localized: "settings.general.alerts.footer",
+                        defaultValue: "Volume, brightness and track changes. With a style of their own, click the notch to open the player."
+                    )
+                    : String(
+                        localized: "settings.general.alerts.footer.needsNotch",
+                        defaultValue: "Only the notch opens the player on demand, so notifications keep the style above unless it is Notch."
+                    ))
+                .settingsFootnote()
+            }
+
             // Offered wherever there is a display at all. The style popup on a lone
             // panel does repeat the declaration above — but the row also carries the
             // only "show the player here" switch the app has, and withholding it
@@ -264,6 +310,18 @@ private struct GeneralSettingsView: View {
             // this pane, so a pick above makes this section appear or go at once.
             if rendersCard {
                 CardIndicatorSection(core: core, wallpaper: wallpaper, displayNames: cardDisplayNames)
+            }
+
+            Section {
+                Toggle(isOn: $showsMenuBarIcon) {
+                    Text(String(localized: "settings.general.menuBarIcon", defaultValue: "Show icon in menu bar"))
+                }
+            } footer: {
+                Text(String(
+                    localized: "settings.general.menuBarIcon.footer",
+                    defaultValue: "When hidden, open Crema again from the Applications folder or Spotlight to bring the icon back."
+                ))
+                .settingsFootnote()
             }
 
             Section {
@@ -312,6 +370,7 @@ private struct NowPlayingSettingsView: View {
     @AppStorage(Preferences.reactiveNowPlayingKey) private var reactive = Preferences.defaultReactiveNowPlaying
     @AppStorage(Preferences.showsPlaybackControlsKey) private var showsControls = Preferences.defaultShowsPlaybackControls
     @AppStorage(Preferences.includesBrowserMediaKey) private var includesBrowsers = Preferences.defaultIncludesBrowserMedia
+    @AppStorage(Preferences.showsWaveformKey) private var showsWaveform = Preferences.defaultShowsWaveform
 
     var body: some View {
         Form {
@@ -366,6 +425,12 @@ private struct NowPlayingSettingsView: View {
                     defaultValue: "When this is off, the player shows only the cover, the title and the progress bar, with no play or skip buttons."
                 ))
                 .settingsFootnote()
+            }
+
+            Section {
+                Toggle(isOn: $showsWaveform) {
+                    Text(String(localized: "settings.nowPlaying.waveform", defaultValue: "Show the waveform animation"))
+                }
             }
 
             Section {

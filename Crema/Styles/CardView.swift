@@ -18,6 +18,8 @@ struct CardView: View, SurfaceStyleBody {
     var displayPolicy = SurfaceDisplayPolicy()
 
     @Environment(\.surfaceStateSizes) private var stateSizes
+    @AppStorage(Preferences.cardShadowKey) private var cardShadow = Preferences.defaultCardShadow
+    @Environment(\.surfaceTopInset) private var topInset
     @Environment(\.surfaceSizeReporter) private var reportSurfaceSize
 
     /// Not private: SurfaceStyleBody's motion gates read it.
@@ -42,6 +44,7 @@ struct CardView: View, SurfaceStyleBody {
         .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { size in
             reportSurfaceSize?(size)
         })
+        .padding(.top, topInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // This frame is geometry: it morphs only between visible layouts; an
         // appearance from or disappearance to `.empty` snaps it, so a HUD/card
@@ -95,7 +98,8 @@ struct CardView: View, SurfaceStyleBody {
         // (the short HUD would read as a capsule at the now-playing radius).
         .cardSurface(
             in: RoundedRectangle(cornerRadius: surfaceCornerRadius, style: .continuous),
-            carriesText: Self.surfaceCarriesText(for: effectiveLayoutKind)
+            carriesText: Self.surfaceCarriesText(for: effectiveLayoutKind),
+            drawsRim: !(cardShadow && effectiveLayoutKind == .hud)
         )
         // Radius is geometry: it morphs HUD↔now-playing but SNAPS on an
         // appearance from or disappearance to hidden. Keyed on the radius VALUE so
@@ -103,6 +107,25 @@ struct CardView: View, SurfaceStyleBody {
         // appear), and it sits above the clamp, so it drives the corner without
         // overriding the content crossfade's own inner scope.
         .animation(geometryAnimation, value: surfaceCornerRadius)
+        // A soft drop shadow, as iOS casts under its HUD: a light glass surface
+        // otherwise melts into a light page. Cast by the outline alone and kept
+        // outside it: a shadow of what the glass draws would trace its rim and
+        // its content, and one under the glass would darken it.
+        .background {
+            // The glass's own edge (`SurfaceChrome.glassEdgeCut`), for the
+            // shape and its cut alike: no gap and no ring between them.
+            let shape = RoundedRectangle(cornerRadius: surfaceCornerRadius, style: .continuous)
+                .inset(by: SurfaceChrome.glassEdgeCut)
+            shape.fill(.black)
+                .shadow(color: .black.opacity(0.22), radius: 6, y: 1.5)
+                .mask {
+                    Rectangle().padding(-CardMetrics.shadowRoom * 3)
+                        .overlay { shape.blendMode(.destinationOut) }
+                        .compositingGroup()
+                }
+                .opacity(cardShadow && effectiveLayoutKind == .hud ? 1 : 0)
+                .allowsHitTesting(false)
+        }
         .opacity(layoutKind == .empty ? 0 : 1)
         // Hidden, the surface still draws what it faded out with (`drawnContent`):
         // out of reach of VoiceOver, and its loops stopped.

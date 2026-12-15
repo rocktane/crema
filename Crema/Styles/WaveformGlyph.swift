@@ -14,6 +14,8 @@ import SwiftUI
 /// surfaces it is the sole signal, which is why a motion veto silences the
 /// movement without silencing the silhouette.
 struct WaveformGlyph: View {
+    @AppStorage(Preferences.showsWaveformKey) private var showsWaveform = Preferences.defaultShowsWaveform
+
     struct Configuration {
         var barCount: Int
         var barWidth: CGFloat
@@ -55,6 +57,12 @@ struct WaveformGlyph: View {
     private static let freezeDuration: Double = 0.25
 
     var body: some View {
+        if showsWaveform {
+            glyph
+        }
+    }
+
+    private var glyph: some View {
         // Every input of the pulse in one value, read inside the body, so either
         // veto stops it the moment it flips and not at the next transport event.
         let dancing = Self.dances(animating: animating, reduceMotion: reduceMotion, lowPower: lowPower, shown: shown)
@@ -65,7 +73,7 @@ struct WaveformGlyph: View {
         // implicit `repeatForever`, whose life belongs to the transactions passing
         // through it (docs/DECISIONS.md: perpetual-motion-is-sampled). Paused, the
         // timeline draws nothing new.
-        TimelineView(.animation(paused: !dancing)) { context in
+        return TimelineView(.animation(paused: !dancing)) { context in
             HStack(alignment: .center, spacing: config.barSpacing) {
                 ForEach(0..<config.barCount, id: \.self) { index in
                     RoundedRectangle(cornerRadius: config.barCornerRadius, style: .continuous)

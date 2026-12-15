@@ -18,6 +18,7 @@ struct CardIndicatorSection: View {
     /// On the same persisted keys the panels read.
     @AppStorage(Preferences.hudIndicatorStyleKey) private var indicatorStyle = HUDIndicatorStyle.shippedDefault.rawValue
     @AppStorage(Preferences.hudPlacementKey) private var placement = HUDPlacement.shippedDefault.rawValue
+    @AppStorage(Preferences.cardShadowKey) private var cardShadow = Preferences.defaultCardShadow
 
     private var listedNames: String {
         displayNames.formatted(.list(type: .and))
@@ -37,6 +38,9 @@ struct CardIndicatorSection: View {
                 .onChange(of: placement) { _, new in
                     core.chooseHUDPlacement(HUDPlacement(rawValue: new) ?? .shippedDefault)
                 }
+            Toggle(isOn: $cardShadow) {
+                Text(String(localized: "settings.hud.shadow", defaultValue: "Shadow under Card"))
+            }
         } footer: {
             // Names the displays, because this is the one control in the pane that
             // is not per display: without the names, a Card setting under a Notch

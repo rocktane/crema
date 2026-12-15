@@ -264,6 +264,51 @@ struct Preferences {
         nonmutating set { defaults.set(newValue, forKey: Self.showsPlaybackControlsKey) }
     }
 
+    // MARK: - Personal additions
+
+    /// Whether the players draw the waveform glyph. Read by the glyph itself.
+    static let showsWaveformKey = "showsWaveform"
+    static let defaultShowsWaveform = true
+
+    /// Whether the Card (player and HUD) casts a drop shadow, so a light surface
+    /// stays legible over a light page. Read by the Card surface itself.
+    static let cardShadowKey = "cardShadow"
+    static let defaultCardShadow = true
+
+    /// Whether the app shows its icon in the menu bar. Off, reopening the app
+    /// (Finder, Spotlight) puts it back.
+    static let showsMenuBarIconKey = "showsMenuBarIcon"
+    static let defaultShowsMenuBarIcon = true
+
+    /// Whether notifications (the HUD and the appearances media events raise)
+    /// use the display's own style. Off, they use `alertStyle` and the display's
+    /// style keeps only the player a click on the notch opens.
+    static let alertsFollowStyleKey = "alertsFollowStyle"
+    static let defaultAlertsFollowStyle = true
+
+    /// The style notifications use when they do not follow the display's.
+    static let alertStyleKey = "alertStyle"
+    static let defaultAlertStyle = Style.card
+
+    var alertsFollowStyle: Bool {
+        get { defaults.object(forKey: Self.alertsFollowStyleKey) as? Bool ?? Self.defaultAlertsFollowStyle }
+        nonmutating set { defaults.set(newValue, forKey: Self.alertsFollowStyleKey) }
+    }
+
+    var alertStyle: Style {
+        get { defaults.string(forKey: Self.alertStyleKey).flatMap(Style.init(rawValue:)) ?? Self.defaultAlertStyle }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: Self.alertStyleKey) }
+    }
+
+    /// The style a display's notifications are drawn in, given the style the
+    /// display renders. Only the notch opens on demand (a click on its slit), so
+    /// only a display rendering it hands its notifications to another style: any
+    /// other split would leave the player with no way to open.
+    func renderedAlertStyle(playerStyle: Style, on geometry: ScreenGeometry) -> Style {
+        guard !alertsFollowStyle, playerStyle == .notch else { return playerStyle }
+        return alertStyle.resolved(on: geometry)
+    }
+
     // MARK: - System-HUD indicator appearance
 
     /// The HUD level-indicator appearance, scoped to the Card style. Persisted
