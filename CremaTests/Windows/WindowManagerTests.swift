@@ -616,6 +616,13 @@ struct WindowManagerTests {
         #expect(notch.notchHandoff == .wings)
         #expect(notch.invokeZones.last == NotchStyle.liveActivityFrame(on: screen.geometry))
 
+        h.manager.setFullScreenDisplays([screen.id])
+        #expect(notch.notchHandoff == .inactive)
+        #expect(card.notchHandoff == .inactive)
+        h.manager.setFullScreenDisplays([])
+        #expect(notch.notchHandoff == .wings)
+        #expect(card.notchHandoff == .wings)
+
         h.base.nowPlayingSource.emit(CoordinatorHarness.playingTrack(title: "Time"))
         #expect(await eventually { card.notchHandoff == .card && notch.notchHandoff == .card })
         h.base.hudSource.emit(SystemHUD(kind: .volume, value: 0.5))
