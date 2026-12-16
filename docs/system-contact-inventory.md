@@ -54,7 +54,9 @@
 | One `NSPanel` per surface per display | `WindowManager`, `NSPanelPresentationPanel` | Rebuilt when the display's geometry, style or HUD placement changes (W4). |
 | `NSEvent` monitors for hover and clicks | `SurfaceHoverMonitor`, `NSPanelPresentationPanel` | Armed only while a surface is visible on that display (W2). |
 | The desktop picture (`NSWorkspace.desktopImageURL`) | `WorkspaceDesktopPictureSource` | Nil is an answer: the Settings tiles draw their own desk. |
+| The default web browser (`NSWorkspace.urlForApplication(toOpen:)`) | `WorkspaceDefaultBrowserSource` | Nil is an answer: the browser filter falls back to its prefix list. |
 | Low Power Mode (`isLowPowerModeEnabled` + `NSProcessInfoPowerStateDidChange`) | `ProcessInfoLowPowerModeSource` | Seeded synchronously at init; each edge triggers a re-read, never a flip. |
+| Full-screen spaces: the window list (`CGWindowListCopyWindowInfo`), re-read on `activeSpaceDidChangeNotification` and `didChangeScreenParameters` | `WindowListFullScreenSpaceSource`, `FullScreenBackdropTranslation` | Keys on an undocumented backdrop window (measured, scripts/probes/fullscreen-backdrop.swift). An unreadable list, or a macOS that stops drawing the backdrop, reads as no full-screen display: now playing shows over full screen, as before (docs/DECISIONS.md: full-screen-hides-now-playing). |
 
 ## The neighbour app
 

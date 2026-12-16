@@ -27,6 +27,22 @@ struct CoordinatorBrowserFilterTests {
         #expect(!h.coordinator.mediaActive)
     }
 
+    @Test func theDefaultBrowserIsFilteredEvenWhenTheListDoesNotNameIt() async {
+        // The regression: Cra, the system's default browser and absent from the
+        // prefix list, surfaced its videos with the toggle off.
+        let unlisted = NowPlaying(title: "Autoplay Video", isPlaying: true, position: 0, sourceBundleID: "com.example.unlisted")
+        let filtered = CoordinatorHarness(defaultBrowser: "com.example.unlisted")
+        filtered.nowPlayingSource.emit(unlisted)
+        await settle()
+        #expect(filtered.coordinator.state == .hidden)
+        #expect(filtered.coordinator.nowPlaying == nil)
+
+        // Control: the same source, not the default browser, is a player.
+        let passed = CoordinatorHarness(defaultBrowser: "com.example.other")
+        passed.nowPlayingSource.emit(unlisted)
+        #expect(await eventually { passed.coordinator.nowPlaying == unlisted })
+    }
+
     @Test func aBrowserTakingOverDropsTheVisibleAppearanceAndDisarms() async {
         let h = CoordinatorHarness()
         let track = CoordinatorHarness.playingTrack()

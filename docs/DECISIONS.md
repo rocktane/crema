@@ -404,6 +404,15 @@ The scrubber's is LOCAL to the row: it sits inside a bigger card that hover does
 not hold, so the honest question there is whether the pointer is on the BAR —
 which is also what Control Center does.
 
+### notch-card-handoff
+
+When a display splits the player and its music notifications across two
+panels, both can draw the same cover and waveform. The window manager gives
+both panels one destination per display pass. The outgoing pair retracts
+before the other appears, in either direction. A HUD covering a notification
+leaves ownership with the card until that notification ends. While the card
+owns the artwork, only the slit remains clickable on the closed notch.
+
 ### card-hud-placement
 Where the Card's HUD sits is a rule of its own: the top centre it shares with the
 now-playing card, where it morphs from that card, or one of seven places on the
@@ -3106,3 +3115,35 @@ transport press belongs to that control. A click on the idle notch keeps
 opening the player. Clicking its background can open Settings or bring the
 current player forward. The default does nothing. Only a running app matching
 the source can be opened, and an unknown source leaves the desktop alone.
+
+### full-screen-hides-now-playing
+An app in full screen gives the user's attention to one thing, and the cover
+and the waveform beside the notch drew over it each time a track changed. The
+author asked for them to stay away there.
+Decision:
+- A display showing a full-screen space draws no now-playing appearance: the
+  frame pass treats it like "show now playing here" off (`WindowManager.showsNowPlaying`),
+  so the view suppresses it, hover stays disarmed and the slit captures no
+  click, the strip where the full-screen app's menu bar slides in. Other
+  displays are untouched; leaving full screen brings the appearance back
+  through the same pass, with no panel rebuild.
+- The HUDs still draw there. With native suppression on they are a key's only
+  feedback, and a volume key pressed during a film owes one.
+- No API names a full-screen space. The reading keys on a window macOS puts
+  there: owned by `WindowManager`, one level above the desktop window, as large
+  as the display (`FullScreenBackdropTranslation`), matched by owner, layer and
+  bounds, never by name, which another process's window may withhold.
+  Measured on 2026-12-16 with scripts/probes/fullscreen-backdrop.swift, one
+  display: present on the Spaces change itself, entering, and gone on it,
+  leaving, so no settle re-read. Several displays are unmeasured.
+- Read on edges only (a Spaces change, a screen-parameters change), seeded at
+  launch: Apple calls the window list "relatively expensive" for system windows.
+- An unreadable list means no full-screen display: now playing over a
+  full-screen app is how Crema behaved before; hiding it on a desktop is worse.
+Paths not taken: `NSApp.currentSystemPresentationOptions` (measured: stayed 0
+for an accessory app while another app was in full screen, and it speaks for the
+active app, not a display); `NSScreen.visibleFrame` (unchanged in full screen,
+measured); the private CGS space type, a new private dependency for a reading a
+public list already gives; and dropping `.fullScreenAuxiliary` from the panels,
+which would take the HUDs away with it. No setting for now: one more toggle for
+a behaviour nobody has asked to keep.

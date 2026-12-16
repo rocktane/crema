@@ -7,6 +7,11 @@
 /// live through Coordinator.ignoresBrowserMedia), so this rule is the DEFAULT and
 /// not the whole behaviour — a reader deciding how strict to make it should know
 /// the user can already turn it off.
+///
+/// A browser is recognised two ways: by the fixed prefix list below, and as the
+/// system's default browser, whatever its bundle ID. The list alone missed any
+/// browser it did not name (Cra, the default browser of the machine where this
+/// was reported, played its videos straight through with the toggle off).
 enum MediaSourceFilter {
     /// Known browser families, by bundle-ID prefix — prefix matching covers
     /// the Beta/Dev/Canary/Nightly variants that share a family prefix, and
@@ -32,6 +37,11 @@ enum MediaSourceFilter {
         "com.kagi.kagimacOS",           // Orion
         "app.zen-browser.zen",          // Zen
         "net.imput.helium",             // Helium (per-product, like Firefox: imput ships non-browser apps)
+        "dk.kildahl.cra",               // Cra
+        "com.ardia.browser",            // Ardia
+        "com.orabrowser.app",           // Ora
+        "com.gstudios.nook",            // Nook
+        "com.phibrowser.Mac",           // Phi
     ]
 
     /// Carve-outs checked before the browser prefixes: sources that live
@@ -42,11 +52,16 @@ enum MediaSourceFilter {
         "com.apple.Safari.WebApp",
     ]
 
-    static func isBrowser(_ bundleID: String?) -> Bool {
+    /// `defaultBrowser` is the bundle ID the system opens web links with, read
+    /// at the edge (`DefaultBrowserSource`); matched exactly, never by prefix,
+    /// so a default browser's vendor namespace is not swept in with it. The
+    /// Safari web app carve-out still wins over it.
+    static func isBrowser(_ bundleID: String?, defaultBrowser: String? = nil) -> Bool {
         guard let bundleID else { return false }
         if nonBrowserExceptionPrefixes.contains(where: { bundleID.hasPrefix($0) }) {
             return false
         }
+        if bundleID == defaultBrowser { return true }
         return browserBundleIDPrefixes.contains { bundleID.hasPrefix($0) }
     }
 }

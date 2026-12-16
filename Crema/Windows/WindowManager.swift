@@ -45,6 +45,9 @@ final class WindowManager {
     /// notice would put tens of identical lines a second into the log for one fact
     /// (docs/DECISIONS.md: hud-target-is-a-role).
     private var reportedUnownedHUD: UnownedHUD?
+    /// Displays showing a full-screen space, as the source last read them: now
+    /// playing stays off them (docs/DECISIONS.md: full-screen-hides-now-playing).
+    private var fullScreenDisplays: Set<DisplayUUID> = []
     private let logger = Logger.crema("Windows")
 
     /// The two ways a HUD can end up with no panel that owns it, kept apart
@@ -175,6 +178,14 @@ final class WindowManager {
         runFramePass()
     }
 
+    /// Takes a fresh reading of the full-screen displays. A repeat runs no pass:
+    /// the source re-reads on every Spaces change, most of which change nothing.
+    func setFullScreenDisplays(_ displays: Set<DisplayUUID>) {
+        guard displays != fullScreenDisplays else { return }
+        fullScreenDisplays = displays
+        runFramePass()
+    }
+
     /// This display's declared style (or its per-display override) put through
     /// the render rule, which owns the notch→card fallback for a slitless panel —
     /// an orphaned notch choice degrades to the floating skin instead of drawing
@@ -223,13 +234,22 @@ final class WindowManager {
         let builtInPanel = entries.values.first { $0.screen.isInternal }?.screen.id
         logIfNoPanelOwns(state, builtInPanel: builtInPanel)
         for entry in entries.values {
-            // Per display: "show now playing here" off ⇒ never armed, and the
+            // Per display: now playing not shown here ⇒ never armed, and the
             // panel's view suppresses now-playing content.
-            let shows = preferences.showsNowPlaying(on: entry.screen.id, isInternal: entry.screen.isInternal)
+            let shows = showsNowPlaying(on: entry.screen)
+            let handoff = notchHandoff(for: entry, shows: shows)
             for panel in entry.panels {
+                panel.window.notchHandoff = panel.surface.layers.drawsNowPlaying ? handoff : .inactive
                 apply(panel, on: entry.screen, showsNowPlaying: shows, builtInPanel: builtInPanel)
             }
         }
+    }
+
+    private func notchHandoff(for entry: Entry, shows: Bool) -> NotchHandoff {
+        guard entry.style == .notch, entry.alertStyle == .card, shows, preferences.showsLiveActivity else {
+            return .inactive
+        }
+        return NotchHandoff(appearance: coordinator.layers.nowPlaying, mediaActive: coordinator.mediaActive)
     }
 
     /// One panel's share of the pass: what it draws of the layers, scoped to its
@@ -249,7 +269,7 @@ final class WindowManager {
         // hud-belongs-to-its-display).
         let showsHUD = hudIsShown(on: screen, builtInPanel: builtInPanel)
         let drawn = coordinator.layers.state(on: panel.surface.layers, showsHUD: showsHUD)
-        let effective = effectiveState(drawn, for: screen)
+        let effective = effectiveState(drawn, showsNowPlaying: shows)
         // Hover is armed only while a surface is visible on this panel — it
         // expands/holds what is on screen (a paused appearance stays holdable
         // during its linger). An empty region never reacts to the pointer:
@@ -264,12 +284,14 @@ final class WindowManager {
         // styles, whose region sits over live app content) captures clicks to
         // surface the appearance. Everything outside it keeps falling through to
         // the menu bar and windows below. One predicate for both, so a click the
-        // zone captures is never one `invoke()` then refuses.
+        // zone captures is never one `invoke()` then refuses. Over a full-screen
+        // app the slit strip is where its menu bar slides in, so the zone stands
+        // down there too.
         let invokeZone: CGRect?
         if coordinator.canInvoke(on: panel.surface.layers), shows {
-            // `canInvoke` needs media playing, which is exactly when the notch
-            // draws its live activity; the zone then covers it whole.
-            invokeZone = panel.surface.invokeZone(on: screen.geometry, liveActivity: preferences.showsLiveActivity)
+            // The slit stays clickable while the card owns the artwork.
+            let wings = preferences.showsLiveActivity && panel.window.notchHandoff != .card
+            invokeZone = panel.surface.invokeZone(on: screen.geometry, liveActivity: wings)
         } else {
             invokeZone = nil
         }
@@ -312,10 +334,18 @@ final class WindowManager {
         return coordinator.layers.hudDisplays.map { $0.contains(screen.id) } ?? true
     }
 
-    /// The user's "show now playing here" (Preferences): where it is off, the
-    /// now-playing surface is suppressed.
-    private func effectiveState(_ state: PresentationState, for screen: ScreenDescription) -> PresentationState {
-        if case .nowPlaying = state, !preferences.showsNowPlaying(on: screen.id, isInternal: screen.isInternal) {
+    /// Whether this display draws now playing: the user's "show now playing
+    /// here" (Preferences), and no app filling it in full screen. The HUDs are not
+    /// gated here: with native suppression on they are the only feedback a key
+    /// gets, full screen or not (docs/DECISIONS.md: full-screen-hides-now-playing).
+    private func showsNowPlaying(on screen: ScreenDescription) -> Bool {
+        preferences.showsNowPlaying(on: screen.id, isInternal: screen.isInternal)
+            && !fullScreenDisplays.contains(screen.id)
+    }
+
+    /// Where now playing is not shown, the now-playing surface is suppressed.
+    private func effectiveState(_ state: PresentationState, showsNowPlaying: Bool) -> PresentationState {
+        if case .nowPlaying = state, !showsNowPlaying {
             return .hidden
         }
         return state

@@ -28,6 +28,11 @@ struct MediaSourceFilterTests {
             "com.kagi.kagimacOS",
             "app.zen-browser.zen",
             "net.imput.helium",
+            "dk.kildahl.cra",
+            "com.ardia.browser",
+            "com.orabrowser.app",
+            "com.gstudios.nook",
+            "com.phibrowser.Mac",
         ] {
             #expect(MediaSourceFilter.isBrowser(id), "\(id) must be filtered")
         }
@@ -60,5 +65,17 @@ struct MediaSourceFilterTests {
     @Test func nilIsNotABrowser() {
         // An unknown source carries no evidence of a browser.
         #expect(!MediaSourceFilter.isBrowser(nil))
+    }
+
+    @Test func theSystemsDefaultBrowserIsABrowserWhateverItsID() {
+        // A browser the list does not name is still filtered once it is the one
+        // the user browses with — the regression: Cra's videos surfaced with
+        // the toggle off.
+        #expect(MediaSourceFilter.isBrowser("com.example.unlisted", defaultBrowser: "com.example.unlisted"))
+        #expect(!MediaSourceFilter.isBrowser("com.example.unlisted", defaultBrowser: nil))
+        // Exact match: the default browser's vendor namespace is not swept in.
+        #expect(!MediaSourceFilter.isBrowser("com.example.unlisted.mail", defaultBrowser: "com.example.unlisted"))
+        // The Safari web app carve-out still wins.
+        #expect(!MediaSourceFilter.isBrowser("com.apple.Safari.WebApp.X", defaultBrowser: "com.apple.Safari.WebApp.X"))
     }
 }

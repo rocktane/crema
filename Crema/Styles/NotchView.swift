@@ -76,6 +76,12 @@ struct NotchView: View, SurfaceStyleBody {
         return isExpanded || provenance.previous == .empty ? SurfaceAnimation.notchOpen : SurfaceAnimation.close
     }
 
+    private var handoffMotion: Animation? {
+        guard layoutKind == .empty, provenance.previous == .empty,
+              displayPolicy.notchHandoff != .inactive else { return motion }
+        return SurfaceAnimation.handoff(to: displayPolicy.notchHandoff, onCard: false, reduceMotion: reduceMotion)
+    }
+
     @ViewBuilder private var surface: some View {
         let outline = Self.shape(for: layoutKind)
         Group {
@@ -97,6 +103,9 @@ struct NotchView: View, SurfaceStyleBody {
         }
         .background(Color.black)
         .clipShape(outline)
+        // Only a transfer between closed panels changes the timing. Pointer
+        // movements still use the peek spring while the wings are visible.
+        .animation(handoffMotion, value: displayPolicy.notchHandoff)
         .animation(motion, value: motionKey)
         // Fixed black background ⇒ fixed dark palette, regardless of the
         // system appearance.
@@ -122,9 +131,17 @@ struct NotchView: View, SurfaceStyleBody {
                     size: live,
                     slitWidth: stateSizes?.rest?.width ?? 0
                 )
-                .transition(.opacity)
+                .transition(liveTransition)
             }
         }
+    }
+
+    private var liveTransition: AnyTransition {
+        guard displayPolicy.notchHandoff != .inactive, !reduceMotion else { return .opacity }
+        let slit = stateSizes?.rest?.width ?? 0
+        let width = stateSizes?.liveActivity?.width ?? 0
+        guard width > 0 else { return .opacity }
+        return .scale(scale: slit / width, anchor: .center).combined(with: .opacity)
     }
 
     @ViewBuilder private var stateContent: some View {
@@ -173,6 +190,7 @@ struct NotchView: View, SurfaceStyleBody {
     /// music actually playing, and this panel showing now playing at all.
     private var showsLiveActivity: Bool {
         liveActivityEnabled
+            && displayPolicy.notchHandoff != .card
             && layoutKind == .empty
             && coordinator.mediaActive
             && displayPolicy.showsNowPlaying

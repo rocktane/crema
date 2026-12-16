@@ -93,6 +93,7 @@ struct WindowManagerTests {
     /// reaches the Coordinator, whose state write runs a frame pass.
     @MainActor
     final class ReenteringPanel: PresentationPanel {
+        var notchHandoff = NotchHandoff.inactive
         var onClose: (() -> Void)?
         private(set) var isClosed = false
         private(set) var appliesAfterClose = 0
@@ -465,6 +466,7 @@ struct WindowManagerTests {
     /// frame-pass guard's contract.
     @MainActor
     private final class HoverCommittingPanel: PresentationPanel {
+        var notchHandoff = NotchHandoff.inactive
         private(set) var appliedFrames: [CGRect] = []
         private(set) var wasReentered = false
         private var applying = false
@@ -589,6 +591,49 @@ struct WindowManagerTests {
         let applied = panel.appliedFrames
         #expect(applied.count > before)
         #expect(applied.last == Style.card.frame(for: .nowPlaying(track, expanded: true), on: a.geometry))
+    }
+
+    @Test(arguments: [HUDPlacement.topCenter, .bottomLeft])
+    func notchAndNotificationShareOneArtworkDestination(_ placement: HUDPlacement) async throws {
+        let h = Harness()
+        let screen = Self.notchedScreen("N")
+        h.preferences.alertsFollowStyle = false
+        h.preferences.showsLiveActivity = true
+        h.preferences.hudPlacement = placement
+        h.manager.updateScreens([screen])
+        let notch = try #require(h.recorder.created.first { $0.surface == .invoked(.notch) }?.panel)
+        let card = try #require(h.recorder.panel(for: screen.id))
+        #expect(notch.notchHandoff == .inactive)
+
+        h.base.nowPlayingSource.emit(CoordinatorHarness.playingTrack())
+        #expect(await eventually { card.notchHandoff == .card && h.base.coordinator.mediaActive })
+        #expect(notch.notchHandoff == .card)
+        #expect(notch.invokeZones.last == NotchStyle().invokeZone(on: screen.geometry))
+
+        await h.base.clock.waitForSleep(delay: Coordinator.defaultNowPlayingLinger)
+        h.base.clock.advance(delay: Coordinator.defaultNowPlayingLinger)
+        #expect(await eventually { card.notchHandoff == .wings })
+        #expect(notch.notchHandoff == .wings)
+        #expect(notch.invokeZones.last == NotchStyle.liveActivityFrame(on: screen.geometry))
+
+        h.manager.setFullScreenDisplays([screen.id])
+        #expect(notch.notchHandoff == .inactive)
+        #expect(card.notchHandoff == .inactive)
+        h.manager.setFullScreenDisplays([])
+        #expect(notch.notchHandoff == .wings)
+        #expect(card.notchHandoff == .wings)
+
+        h.base.nowPlayingSource.emit(CoordinatorHarness.playingTrack(title: "Time"))
+        #expect(await eventually { card.notchHandoff == .card && notch.notchHandoff == .card })
+        h.base.hudSource.emit(SystemHUD(kind: .volume, value: 0.5))
+        #expect(await eventually { h.base.coordinator.layers.hud != nil })
+        #expect(notch.notchHandoff == .card)
+        #expect(card.notchHandoff == .card)
+
+        h.preferences.showsLiveActivity = false
+        h.manager.refreshPresentation()
+        #expect(notch.notchHandoff == .inactive)
+        #expect(card.notchHandoff == .inactive)
     }
 
     @Test func hoverArmsOnlyWhileVisibleAndTuckingHandsOffToTheInvokeZone() async {
@@ -769,6 +814,65 @@ struct WindowManagerTests {
         })
         #expect(h.recorder.panel(for: externalScreen.id)?.showsNowPlayingStates.last == true)
         #expect(h.recorder.panel(for: externalScreen.id)?.hoverArmedStates.last == true)
+    }
+
+    @Test func aFullScreenDisplayDropsNowPlayingAndKeepsItsHUD() async {
+        // Over a full-screen app the appearance stays off that display alone; the
+        // HUD still draws there, since with native suppression on it is the only
+        // feedback a key gets (docs/DECISIONS.md: full-screen-hides-now-playing).
+        let h = Harness()
+        let internalScreen = Self.screen("A", isInternal: true)
+        let externalScreen = Self.screen("B", isInternal: false, frame: CGRect(x: 1000, y: 0, width: 1200, height: 800))
+        h.preferences.setShowsNowPlaying(true, on: externalScreen.id)
+        h.manager.updateScreens([internalScreen, externalScreen])
+
+        let track = CoordinatorHarness.playingTrack()
+        h.base.nowPlayingSource.emit(track)
+        let state = PresentationState.nowPlaying(track, expanded: false)
+        #expect(await eventually {
+            h.recorder.panel(for: internalScreen.id)?.appliedFrames.last
+                == Style.card.frame(for: state, on: internalScreen.geometry)
+        })
+
+        h.manager.setFullScreenDisplays([internalScreen.id])
+
+        #expect(h.recorder.panel(for: internalScreen.id)?.appliedFrames.last == Style.card.frame(for: .hidden, on: internalScreen.geometry))
+        #expect(h.recorder.panel(for: internalScreen.id)?.showsNowPlayingStates.last == false)
+        #expect(h.recorder.panel(for: internalScreen.id)?.hoverArmedStates.last == false)
+        #expect(h.recorder.panel(for: externalScreen.id)?.appliedFrames.last == Style.card.frame(for: state, on: externalScreen.geometry))
+        #expect(h.recorder.panel(for: externalScreen.id)?.showsNowPlayingStates.last == true)
+
+        let hud = SystemHUD(kind: .volume, value: 0.5)
+        h.base.hudSource.emit(hud)
+        #expect(await eventually {
+            h.recorder.panel(for: internalScreen.id)?.appliedFrames.last
+                == Style.card.frame(for: .hud(hud), on: internalScreen.geometry)
+        })
+
+        // Leaving full screen brings the appearance back once the HUD goes.
+        h.manager.setFullScreenDisplays([])
+        #expect(h.recorder.panel(for: internalScreen.id)?.showsNowPlayingStates.last == true)
+    }
+
+    @Test func aFullScreenDisplayGetsNoInvokeZone() async {
+        // The slit strip of a full-screen app is where its menu bar slides in: a
+        // click there must reach it, not surface an appearance this panel hides.
+        let h = Harness()
+        let n = Self.notchedScreen("N")
+        h.manager.updateScreens([n])
+
+        h.base.nowPlayingSource.emit(CoordinatorHarness.playingTrack())
+        #expect(await eventually { h.base.coordinator.state != .hidden })
+        await h.base.clock.waitForSleep(delay: Coordinator.defaultNowPlayingLinger)
+        h.base.clock.advance(delay: Coordinator.defaultNowPlayingLinger)
+        #expect(await eventually { h.base.coordinator.state == .hidden })
+        #expect(h.recorder.panel(for: n.id)?.invokeZones.last == NotchStyle().invokeZone(on: n.geometry))
+
+        h.manager.setFullScreenDisplays([n.id])
+        #expect(h.recorder.panel(for: n.id)?.invokeZones.last == CGRect?.none)
+
+        h.manager.setFullScreenDisplays([])
+        #expect(h.recorder.panel(for: n.id)?.invokeZones.last == NotchStyle().invokeZone(on: n.geometry))
     }
 
     @Test func showControlsPreferenceReachesEachPanelAndReappliesLive() {

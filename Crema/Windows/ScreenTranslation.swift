@@ -87,6 +87,16 @@ enum ScreenTranslation {
         }
     }
 
+    /// Every active display's UUID and bounds in CoreGraphics' global space, the
+    /// space the window list reports bounds in, so the full-screen reading matches
+    /// a backdrop to its display without converting (`FullScreenBackdropTranslation`).
+    /// A display whose UUID does not resolve is left out: no panel carries it.
+    nonisolated static func fullScreenCandidateDisplays() -> [FullScreenBackdropTranslation.Display] {
+        activeDisplayIDs().compactMap { id in
+            displayUUID(for: id).map { FullScreenBackdropTranslation.Display(id: $0, bounds: CGDisplayBounds(id)) }
+        }
+    }
+
     /// The same screen in the domain's own currency. Needed because nil and this
     /// UUID name one display: the neighbour integration reports displays by ID and
     /// names the built-in like any other, so an actuator handed that UUID must
