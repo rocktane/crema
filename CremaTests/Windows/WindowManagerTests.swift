@@ -809,6 +809,65 @@ struct WindowManagerTests {
         #expect(h.recorder.panel(for: externalScreen.id)?.hoverArmedStates.last == true)
     }
 
+    @Test func aFullScreenDisplayDropsNowPlayingAndKeepsItsHUD() async {
+        // Over a full-screen app the appearance stays off that display alone; the
+        // HUD still draws there, since with native suppression on it is the only
+        // feedback a key gets (docs/DECISIONS.md: full-screen-hides-now-playing).
+        let h = Harness()
+        let internalScreen = Self.screen("A", isInternal: true)
+        let externalScreen = Self.screen("B", isInternal: false, frame: CGRect(x: 1000, y: 0, width: 1200, height: 800))
+        h.preferences.setShowsNowPlaying(true, on: externalScreen.id)
+        h.manager.updateScreens([internalScreen, externalScreen])
+
+        let track = CoordinatorHarness.playingTrack()
+        h.base.nowPlayingSource.emit(track)
+        let state = PresentationState.nowPlaying(track, expanded: false)
+        #expect(await eventually {
+            h.recorder.panel(for: internalScreen.id)?.appliedFrames.last
+                == Style.card.frame(for: state, on: internalScreen.geometry)
+        })
+
+        h.manager.setFullScreenDisplays([internalScreen.id])
+
+        #expect(h.recorder.panel(for: internalScreen.id)?.appliedFrames.last == Style.card.frame(for: .hidden, on: internalScreen.geometry))
+        #expect(h.recorder.panel(for: internalScreen.id)?.showsNowPlayingStates.last == false)
+        #expect(h.recorder.panel(for: internalScreen.id)?.hoverArmedStates.last == false)
+        #expect(h.recorder.panel(for: externalScreen.id)?.appliedFrames.last == Style.card.frame(for: state, on: externalScreen.geometry))
+        #expect(h.recorder.panel(for: externalScreen.id)?.showsNowPlayingStates.last == true)
+
+        let hud = SystemHUD(kind: .volume, value: 0.5)
+        h.base.hudSource.emit(hud)
+        #expect(await eventually {
+            h.recorder.panel(for: internalScreen.id)?.appliedFrames.last
+                == Style.card.frame(for: .hud(hud), on: internalScreen.geometry)
+        })
+
+        // Leaving full screen brings the appearance back once the HUD goes.
+        h.manager.setFullScreenDisplays([])
+        #expect(h.recorder.panel(for: internalScreen.id)?.showsNowPlayingStates.last == true)
+    }
+
+    @Test func aFullScreenDisplayGetsNoInvokeZone() async {
+        // The slit strip of a full-screen app is where its menu bar slides in: a
+        // click there must reach it, not surface an appearance this panel hides.
+        let h = Harness()
+        let n = Self.notchedScreen("N")
+        h.manager.updateScreens([n])
+
+        h.base.nowPlayingSource.emit(CoordinatorHarness.playingTrack())
+        #expect(await eventually { h.base.coordinator.state != .hidden })
+        await h.base.clock.waitForSleep(delay: Coordinator.defaultNowPlayingLinger)
+        h.base.clock.advance(delay: Coordinator.defaultNowPlayingLinger)
+        #expect(await eventually { h.base.coordinator.state == .hidden })
+        #expect(h.recorder.panel(for: n.id)?.invokeZones.last == NotchStyle().invokeZone(on: n.geometry))
+
+        h.manager.setFullScreenDisplays([n.id])
+        #expect(h.recorder.panel(for: n.id)?.invokeZones.last == CGRect?.none)
+
+        h.manager.setFullScreenDisplays([])
+        #expect(h.recorder.panel(for: n.id)?.invokeZones.last == NotchStyle().invokeZone(on: n.geometry))
+    }
+
     @Test func showControlsPreferenceReachesEachPanelAndReappliesLive() {
         // View-only is a global preference the panel carries into the view;
         // refreshPresentation re-applies it without recreating the panel.

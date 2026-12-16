@@ -129,6 +129,11 @@ final class AppCore {
     /// The task consuming the source, retained for the app lifetime like the wake
     /// observers.
     private var lowPowerConsumption: Task<Void, Never>?
+    /// Which displays show a full-screen space, read off the window list; the
+    /// frame pass keeps now playing off them. Stored with its consuming task for
+    /// the app lifetime, like the Low Power pair above.
+    private let fullScreenSource: any FullScreenSpaceSource = WindowListFullScreenSpaceSource()
+    private var fullScreenConsumption: Task<Void, Never>?
 
     /// Stored, not merely built: the source keeps no strong reference to itself
     /// (weak self in both observers and in the settle task), and its only
@@ -268,6 +273,8 @@ final class AppCore {
         windowManager = WindowManager(coordinator: coordinator, preferences: preferences) { screen, surface, coordinator in
             NSPanelPresentationPanel(screen: screen, surface: surface, coordinator: coordinator, lowPower: lowPowerMirror)
         }
+
+        fullScreenConsumption = Self.wireFullScreenSpaces(source: fullScreenSource, into: windowManager)
 
         coordinator.start()
         windowManager.start()
@@ -1573,6 +1580,28 @@ extension AppCore {
             for await lowPower in source.updates {
                 guard let mirror else { return }
                 mirror.report(lowPower)
+            }
+        }
+    }
+}
+
+@MainActor
+extension AppCore {
+    /// Joins the full-screen source to the frame pass. Seeded BEFORE the stream is
+    /// consumed, for the reason the Low Power join is: Crema launched over a
+    /// full-screen space hears no Spaces change, and following only `updates`
+    /// would draw now playing over it until the user switched spaces. Static so a
+    /// test reaches it without booting `AppCore`'s real sources; the manager is
+    /// captured weakly so a parked stream never keeps it alive.
+    static func wireFullScreenSpaces(
+        source: any FullScreenSpaceSource,
+        into windowManager: WindowManager
+    ) -> Task<Void, Never> {
+        windowManager.setFullScreenDisplays(source.fullScreenDisplays)
+        return Task { @MainActor [weak windowManager, source] in
+            for await displays in source.updates {
+                guard let windowManager else { return }
+                windowManager.setFullScreenDisplays(displays)
             }
         }
     }
