@@ -75,6 +75,13 @@ final class NSPanelPresentationPanel: PresentationPanel {
     /// Read-only, for the tests that pin which panel draws what: a panel built
     /// for the Card's HUD alone that read both layers would draw the card in a
     /// window sized for the HUD.
+    var notchHandoff: NotchHandoff {
+        get { displayPolicy.notchHandoff }
+        set {
+            if newValue != displayPolicy.notchHandoff { displayPolicy.notchHandoff = newValue }
+        }
+    }
+
     var drawnLayers: PresentationLayers.Surface { displayPolicy.surface }
     var hudAxis: Axis { displayPolicy.hudAxis }
 

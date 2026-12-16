@@ -404,6 +404,15 @@ The scrubber's is LOCAL to the row: it sits inside a bigger card that hover does
 not hold, so the honest question there is whether the pointer is on the BAR —
 which is also what Control Center does.
 
+### notch-card-handoff
+
+When a display splits the player and its music notifications across two
+panels, both can draw the same cover and waveform. The window manager gives
+both panels one destination per display pass. The outgoing pair retracts
+before the other appears, in either direction. A HUD covering a notification
+leaves ownership with the card until that notification ends. While the card
+owns the artwork, only the slit remains clickable on the closed notch.
+
 ### card-hud-placement
 Where the Card's HUD sits is a rule of its own: the top centre it shares with the
 now-playing card, where it morphs from that card, or one of seven places on the

@@ -226,10 +226,19 @@ final class WindowManager {
             // Per display: "show now playing here" off ⇒ never armed, and the
             // panel's view suppresses now-playing content.
             let shows = preferences.showsNowPlaying(on: entry.screen.id, isInternal: entry.screen.isInternal)
+            let handoff = notchHandoff(for: entry, shows: shows)
             for panel in entry.panels {
+                panel.window.notchHandoff = panel.surface.layers.drawsNowPlaying ? handoff : .inactive
                 apply(panel, on: entry.screen, showsNowPlaying: shows, builtInPanel: builtInPanel)
             }
         }
+    }
+
+    private func notchHandoff(for entry: Entry, shows: Bool) -> NotchHandoff {
+        guard entry.style == .notch, entry.alertStyle == .card, shows, preferences.showsLiveActivity else {
+            return .inactive
+        }
+        return NotchHandoff(appearance: coordinator.layers.nowPlaying, mediaActive: coordinator.mediaActive)
     }
 
     /// One panel's share of the pass: what it draws of the layers, scoped to its
@@ -267,9 +276,9 @@ final class WindowManager {
         // zone captures is never one `invoke()` then refuses.
         let invokeZone: CGRect?
         if coordinator.canInvoke(on: panel.surface.layers), shows {
-            // `canInvoke` needs media playing, which is exactly when the notch
-            // draws its live activity; the zone then covers it whole.
-            invokeZone = panel.surface.invokeZone(on: screen.geometry, liveActivity: preferences.showsLiveActivity)
+            // The slit stays clickable while the card owns the artwork.
+            let wings = preferences.showsLiveActivity && panel.window.notchHandoff != .card
+            invokeZone = panel.surface.invokeZone(on: screen.geometry, liveActivity: wings)
         } else {
             invokeZone = nil
         }

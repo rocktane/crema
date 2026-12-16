@@ -24,6 +24,7 @@ final class SurfaceDisplayPolicy {
         self.hudAxis = hudAxis
     }
 
+    var notchHandoff = NotchHandoff.inactive
     var showsNowPlaying = true
     /// Whether THIS display draws the current HUD. False on every panel but the
     /// one the HUD's target speaks for — the built-in panel, a named display, or

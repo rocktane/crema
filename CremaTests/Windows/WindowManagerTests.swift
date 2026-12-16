@@ -93,6 +93,7 @@ struct WindowManagerTests {
     /// reaches the Coordinator, whose state write runs a frame pass.
     @MainActor
     final class ReenteringPanel: PresentationPanel {
+        var notchHandoff = NotchHandoff.inactive
         var onClose: (() -> Void)?
         private(set) var isClosed = false
         private(set) var appliesAfterClose = 0
@@ -465,6 +466,7 @@ struct WindowManagerTests {
     /// frame-pass guard's contract.
     @MainActor
     private final class HoverCommittingPanel: PresentationPanel {
+        var notchHandoff = NotchHandoff.inactive
         private(set) var appliedFrames: [CGRect] = []
         private(set) var wasReentered = false
         private var applying = false
@@ -589,6 +591,42 @@ struct WindowManagerTests {
         let applied = panel.appliedFrames
         #expect(applied.count > before)
         #expect(applied.last == Style.card.frame(for: .nowPlaying(track, expanded: true), on: a.geometry))
+    }
+
+    @Test(arguments: [HUDPlacement.topCenter, .bottomLeft])
+    func notchAndNotificationShareOneArtworkDestination(_ placement: HUDPlacement) async throws {
+        let h = Harness()
+        let screen = Self.notchedScreen("N")
+        h.preferences.alertsFollowStyle = false
+        h.preferences.showsLiveActivity = true
+        h.preferences.hudPlacement = placement
+        h.manager.updateScreens([screen])
+        let notch = try #require(h.recorder.created.first { $0.surface == .invoked(.notch) }?.panel)
+        let card = try #require(h.recorder.panel(for: screen.id))
+        #expect(notch.notchHandoff == .inactive)
+
+        h.base.nowPlayingSource.emit(CoordinatorHarness.playingTrack())
+        #expect(await eventually { card.notchHandoff == .card && h.base.coordinator.mediaActive })
+        #expect(notch.notchHandoff == .card)
+        #expect(notch.invokeZones.last == NotchStyle().invokeZone(on: screen.geometry))
+
+        await h.base.clock.waitForSleep(delay: Coordinator.defaultNowPlayingLinger)
+        h.base.clock.advance(delay: Coordinator.defaultNowPlayingLinger)
+        #expect(await eventually { card.notchHandoff == .wings })
+        #expect(notch.notchHandoff == .wings)
+        #expect(notch.invokeZones.last == NotchStyle.liveActivityFrame(on: screen.geometry))
+
+        h.base.nowPlayingSource.emit(CoordinatorHarness.playingTrack(title: "Time"))
+        #expect(await eventually { card.notchHandoff == .card && notch.notchHandoff == .card })
+        h.base.hudSource.emit(SystemHUD(kind: .volume, value: 0.5))
+        #expect(await eventually { h.base.coordinator.layers.hud != nil })
+        #expect(notch.notchHandoff == .card)
+        #expect(card.notchHandoff == .card)
+
+        h.preferences.showsLiveActivity = false
+        h.manager.refreshPresentation()
+        #expect(notch.notchHandoff == .inactive)
+        #expect(card.notchHandoff == .inactive)
     }
 
     @Test func hoverArmsOnlyWhileVisibleAndTuckingHandsOffToTheInvokeZone() async {

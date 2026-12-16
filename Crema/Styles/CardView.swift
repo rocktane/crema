@@ -66,6 +66,13 @@ struct CardView: View, SurfaceStyleBody {
         }
     }
 
+    private var arrivalAnimation: Animation? {
+        let destination = displayPolicy.notchHandoff
+        guard destination != .inactive, layoutKind == .empty || provenance.previous == .empty,
+              layoutKind != .hud, provenance.previous != .hud else { return fadeAnimation }
+        return SurfaceAnimation.handoff(to: destination, onCard: true, reduceMotion: reduceMotion)
+    }
+
     var surface: some View {
         // The branches are direct subviews of the clamp (no ZStack in
         // between): only the active one drives the width measurement, so an
@@ -132,15 +139,15 @@ struct CardView: View, SurfaceStyleBody {
                 .opacity(cardShadow && effectiveLayoutKind == .hud ? 1 : 0)
                 .allowsHitTesting(false)
         }
-        .opacity(layoutKind == .empty ? 0 : 1)
+        .modifier(CardArrival(
+            visibility: layoutKind == .empty ? 0 : 1,
+            fromNotch: displayPolicy.notchHandoff != .inactive && effectiveLayoutKind != .hud && !reduceMotion
+        ))
         // Hidden, the surface still draws what it faded out with (`drawnContent`):
         // out of reach of VoiceOver, and its loops stopped.
         .accessibilityHidden(layoutKind == .empty)
         .environment(\.surfaceIsShown, layoutKind != .empty)
-        // The appearance/disappearance fade (`fadeAnimation`, where its reach is
-        // stated): opacity keeps its spring while the geometry snaps, so a
-        // surface born from hidden fades in at its final frame.
-        .animation(fadeAnimation, value: layoutKind)
+        .animation(arrivalAnimation, value: layoutKind)
         // Pinned dark ENCLOSING the surface (the environment reaches the
         // AppKit-backed material of the pre-glass path, and the ink is drawn for
         // it): per-branch scoping would flip the palette mid HUD↔now-playing
@@ -377,5 +384,25 @@ struct CardView: View, SurfaceStyleBody {
             onRelease: { hudSliderReleased() },
             axis: displayPolicy.hudAxis
         )
+    }
+}
+
+/// Derive travel from the fade itself. A HUD sharing the panel stays at full
+/// size throughout its fade, even when the next appearance is a music card.
+private nonisolated struct CardArrival: ViewModifier, Animatable {
+    var visibility: Double
+    let fromNotch: Bool
+
+    var animatableData: Double {
+        get { visibility }
+        set { visibility = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let tucked = fromNotch ? 1 - visibility : 0
+        content
+            .scaleEffect(1 - 0.32 * tucked, anchor: .top)
+            .offset(y: -CardMetrics.topMargin * tucked)
+            .opacity(visibility)
     }
 }

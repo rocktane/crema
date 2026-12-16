@@ -5,6 +5,8 @@ import CoreGraphics
 /// The real implementation wraps an NSPanel.
 @MainActor
 protocol PresentationPanel: AnyObject {
+    var notchHandoff: NotchHandoff { get set }
+
     // The frame plus the render-context flags the panel forwards into its view
     // (per-display now-playing, global view-only, HUD indicator appearance) —
     // one push per frame pass; kept as parameters rather than a bag so each has

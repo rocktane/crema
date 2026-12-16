@@ -4,6 +4,7 @@ import CoreGraphics
 /// Test fake for the window seam: records every frame it was asked to apply.
 @MainActor
 final class RecordingPanel: PresentationPanel {
+    var notchHandoff = NotchHandoff.inactive
     private(set) var appliedFrames: [CGRect] = []
     private(set) var hoverArmedStates: [Bool] = []
     private(set) var showsNowPlayingStates: [Bool] = []
