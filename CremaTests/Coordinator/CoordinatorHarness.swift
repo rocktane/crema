@@ -29,6 +29,7 @@ struct CoordinatorHarness {
         scrubGraceWindow: Double = ScrubGrace.defaultWindow,
         scrubConfirmTolerance: Double = ScrubGrace.defaultConfirmTolerance,
         ignoresBrowserMedia: Bool = true,
+        defaultBrowser: String? = nil,
         reactiveNowPlaying: Bool = true,
         withExternalBrightness: Bool = false
     ) {
@@ -51,6 +52,7 @@ struct CoordinatorHarness {
             scrubGraceWindow: scrubGraceWindow,
             scrubConfirmTolerance: scrubConfirmTolerance,
             ignoresBrowserMedia: ignoresBrowserMedia,
+            defaultBrowser: MockDefaultBrowserSource(bundleID: defaultBrowser),
             reactiveNowPlaying: reactiveNowPlaying
         )
         coordinator.onScreenBrightnessWriteFinished = { [finishedScreenWrites] in finishedScreenWrites.count += 1 }

@@ -226,6 +226,7 @@ final class AppCore {
             nowPlayingLinger: preferences.notificationDuration,
             hoverExitLinger: preferences.hoverExitLinger,
             ignoresBrowserMedia: !preferences.includesBrowserMedia,
+            defaultBrowser: WorkspaceDefaultBrowserSource(),
             reactiveNowPlaying: preferences.reactiveNowPlaying
         )
 

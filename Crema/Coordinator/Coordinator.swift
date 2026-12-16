@@ -236,6 +236,7 @@ final class Coordinator {
     /// videos surface the now-playing for every feed scroll. The Settings
     /// "include browsers" toggle flips this live (setIgnoresBrowserMedia).
     @ObservationIgnored private var ignoresBrowserMedia: Bool
+    @ObservationIgnored private let defaultBrowser: (any DefaultBrowserSource)?
     /// Whether media events surface an appearance on their own. Off is quiet
     /// mode: the surface only appears via click-invoke or hover. Flipped live
     /// by the Settings "reactive" toggle (setReactiveNowPlaying).
@@ -335,6 +336,7 @@ final class Coordinator {
         scrubGraceWindow: Double = ScrubGrace.defaultWindow,
         scrubConfirmTolerance: Double = ScrubGrace.defaultConfirmTolerance,
         ignoresBrowserMedia: Bool = true,
+        defaultBrowser: (any DefaultBrowserSource)? = nil,
         reactiveNowPlaying: Bool = true
     ) {
         self.nowPlayingSource = nowPlayingSource
@@ -355,6 +357,7 @@ final class Coordinator {
         self.scrubGraceWindow = scrubGraceWindow
         scrubGrace = ScrubGrace(confirmTolerance: scrubConfirmTolerance)
         self.ignoresBrowserMedia = ignoresBrowserMedia
+        self.defaultBrowser = defaultBrowser
         self.reactiveNowPlaying = reactiveNowPlaying
         currentLinger = nowPlayingLinger
     }
@@ -367,9 +370,13 @@ final class Coordinator {
     func setIgnoresBrowserMedia(_ ignores: Bool) {
         guard ignores != ignoresBrowserMedia else { return }
         ignoresBrowserMedia = ignores
-        if ignores, let current = nowPlaying, MediaSourceFilter.isBrowser(current.sourceBundleID) {
+        if ignores, let current = nowPlaying, isBrowser(current.sourceBundleID) {
             discardActiveMedia()
         }
+    }
+
+    private func isBrowser(_ bundleID: String?) -> Bool {
+        MediaSourceFilter.isBrowser(bundleID, defaultBrowser: defaultBrowser?.defaultBrowserBundleID())
     }
 
     /// Quiet vs reactive. Flipping it never touches what is already on screen —
@@ -899,7 +906,7 @@ final class Coordinator {
         // ghost whose controls command the wrong app. A browser stealing the
         // system's now-playing focus from a real player reads as that player
         // having stopped — the next real-player event re-earns everything.
-        if ignoresBrowserMedia, MediaSourceFilter.isBrowser(update.sourceBundleID) {
+        if ignoresBrowserMedia, isBrowser(update.sourceBundleID) {
             discardActiveMedia()
             return
         }
